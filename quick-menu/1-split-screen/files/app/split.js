@@ -1,0 +1,272 @@
+/* The Split screen page of the quick menu (webos-quick-menu), for webos-multiview on the same TV.
+   mine/split.js, written by its installer, says where the program is and which layouts there are; without it there is no such row.
+   While no split is on: a layout, then what every pane shows, one after the other, then a picture in picture. While one is on: a map of the screen.
+   OK on a pane brings the sound to it; the rows below are about the pane that was selected last. */
+(function (root) {
+  'use strict';
+  var TEXT = {
+    names: { split: 'Split screen', splitAgain: 'Last time', splitBig: 'Big pane', splitPane: '{n} of {m}: choose', splitPip: 'Picture in picture', splitNone: 'None', splitSource: 'Shows', splitAlone: 'Show it alone',
+      splitPlace: 'Position', splitSize: 'Size', splitSwap: 'Swap places', splitOther: 'Another layout', splitEnd: 'End split screen', splitAsleep: 'asleep', splitWait: 'One moment…', splitBack: 'Back to split screen', splitBehind: 'waiting', splitHear: 'OK: sound from here' },
+    help: { splitOn: 'Split screen is starting. The computers change their resolution by themselves.', splitOff: 'Going back to full screen.' }
+  };
+  ['names', 'help'].forEach(function (g) { Object.keys(TEXT[g]).forEach(function (k) { if (!root.TEXTS.en[g][k]) root.TEXTS.en[g][k] = TEXT[g][k]; }); });
+  var PLACES = ['tl', 'tr', 'br', 'bl', 'c'], SIZES = ['s', 'm', 'l'], WHERE = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1], c: [0.5, 0.5] };
+  function sign(place) { var k = WHERE[place]; return '<svg class="where" data-at="' + place + '" viewBox="0 0 48 27"><rect x="1" y="1" width="46" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="' + (5 + k[0] * 20) + '" y="' + (5 + k[1] * 7) + '" width="18" height="10" rx="2" fill="currentColor"/></svg>'; }
+  var SPEAKER = '<svg class="heard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9.2a4 4 0 010 5.6M18 6.7a7.5 7.5 0 010 10.6"/></svg>';
+
+  root.SplitPage = function (m) {
+    var S = root.MENU_SPLIT, L = m.Labels, now = remembered('splitNow') || {}, flip = false, chosen = 0, row = null, cells = [], rows = [], waiting = false;
+    function remembered(k) { try { return JSON.parse(localStorage[k] || 'null'); } catch (e) { return null; } }
+    function keep(k, v) { try { localStorage[k] = JSON.stringify(v); } catch (e) {} }
+
+    /* ---- sources ---- */
+    function isInput(s) { return /^hdmi\d$/.test(s); }
+    function isPage(s) { return /:\/\//.test(s); }
+    function key(o, v) { return Object.keys(o).filter(function (k) { return o[k] === v; })[0]; }
+    function name(s) { return isInput(s) ? m.nameOf('HDMI_' + s.slice(4)) : key(S.pages, s) || key(S.apps, s) || s.replace(/^\w+:\/\//, ''); }
+    function inputs() { return m.inputs().map(function (x) { return x.id.replace('_', '').toLowerCase(); }).filter(isInput); }
+    function awake(s) { return !isInput(s) || m.inputs().some(function (x) { return x.signal && x.id === 'HDMI_' + s.slice(4); }); }
+    function all() { return inputs().concat(Object.keys(S.apps).map(function (k) { return S.apps[k]; }), Object.keys(S.pages).map(function (k) { return S.pages[k]; })); }
+    // What the TV can show together: any number of inputs share one video window, and there is one more: for an app, or an input as picture in picture.
+    function can(panes, pip) {
+      var ins = panes.filter(isInput).length, films = panes.concat(pip || []).filter(function (s) { return !isInput(s) && !isPage(s); }).length;
+      return films + (pip && isInput(pip) ? 1 : 0) + (S.many ? Math.min(ins, 1) : ins) <= 2 && panes.concat(pip || []).filter(isPage).length <= 2;
+    }
+    function on() { return now.state === 'split' || now.state === 'switching'; }
+    function behind() { return now.state === 'behind'; }   // Home or an app is in front of it
+    function run(args, help) { m.run(args, help && L.help(help)); }
+
+    /* ---- a page: a picture on top, rows below; the remote moves by what is seen ---- */
+    function page(title, back) {
+      m.openView(row, title); cells = []; rows = [];
+      var v = m.view(); v.go = go; v.back = back || null; v.note = '';
+      return v.box;
+    }
+    function add(label, press, right, nudge) { var e = m.option(label, press, right); e.nudge = nudge; rows.push(e); return e; }
+    function near(from, dx, dy) {
+      var a = from.getBoundingClientRect(), best = null, least = 1e9;
+      cells.forEach(function (c) {
+        if (c === from) return;
+        var b = c.getBoundingClientRect(), x = b.left + b.width / 2 - a.left - a.width / 2, y = b.top + b.height / 2 - a.top - a.height / 2;
+        var ahead = dx ? x * dx : y * dy, aside = Math.abs(dx ? y : x), meets = dx ? b.top < a.bottom - 2 && b.bottom > a.top + 2 : b.left < a.right - 2 && b.right > a.left + 2;
+        if (ahead > 3 && meets && ahead + aside < least) { best = c; least = ahead + aside; }
+      });
+      return best;
+    }
+    // Where left, right, up and down lead. true: done, nothing to select.
+    function go(dx, dy) {
+      var f = m.focus(), i = rows.indexOf(f), last = cells[chosen] || cells[0], to;
+      if (cells.indexOf(f) >= 0) {
+        if ((to = near(f, dx, dy))) return to;
+        if (dx) { if (dx < 0) m.closeList(); return true; }
+        return rows[dy > 0 ? 0 : rows.length - 1] || true;
+      }
+      if (dx) { if (f.nudge) f.nudge(dx); else if (dx < 0) m.closeList(); return true; }
+      return rows[i + dy] || last || rows[dy > 0 ? 0 : rows.length - 1];
+    }
+    function top() { var s = m.view() && m.view().box; if (s && s.y) { s.y = 0; s.style.transform = ''; } }
+    // A small screen with its panes: [x, y, width, height] in panel pixels.
+    function screen(panes, cls) {
+      var box = m.el('map' + (cls || ''));
+      panes.forEach(function (p) {
+        var e = m.el('item box', '<span></span><i></i>');
+        [['left', p[0] / 38.4], ['top', p[1] / 21.6], ['width', p[2] / 38.4], ['height', p[3] / 21.6]].forEach(function (s) { e.style[s[0]] = s[1] + '%'; });
+        box.appendChild(e);
+      });
+      return box;
+    }
+
+    /* ---- 1. the layouts ---- */
+    function shape(id) {
+      var l = S.layouts[id], e = m.el('item shape'), svg = '<svg viewBox="0 0 96 54">';
+      l.panes.forEach(function (p, i) { svg += '<rect class="' + (i ? '' : 'first') + '" x="' + (p[0] / 40 + 2) + '" y="' + (p[1] / 40 + 2) + '" width="' + (p[2] / 40 - 4) + '" height="' + (p[3] / 40 - 4) + '" rx="4"/>'; });
+      if (id === '1') svg += '<rect class="pip" x="58" y="31" width="32" height="18" rx="3"/>';
+      e.innerHTML = svg + '</svg><span></span>';
+      m.text(e.lastChild, id === '1' ? '+ 1' : l.panes.length === 2 ? l.name.replace(/ /g, ' ') : String(l.panes.length));
+      e.classList.toggle('on', on() && now.layout === id);
+      e.press = function () { choose(id, []); };
+      e.id_ = id; e.seen = top;
+      return e;
+    }
+    // With the big pane on the left or on the right: one of each pair is shown.
+    function shown() {
+      return S.order.filter(function (id) {
+        var l = S.layouts[id]; if (!l.mirror) return true;
+        var big = l.panes.reduce(function (a, b) { return b[2] * b[3] > a[2] * a[3] ? b : a; });
+        return big[0] > 0 === flip;
+      });
+    }
+    function pick(at, id) {
+      var last = remembered('splitLast'), box = page(L.name('split'), on() ? function () { map(); } : null), grid = m.el('shapes');
+      cells = shown().map(shape); chosen = 0;
+      if (last && !on()) {
+        var first = add(L.name(behind() ? 'splitBack' : 'splitAgain'), function () { if (!behind()) return start(last.layout, last.sources, last.pip); again(); run(['resume']); m.close(); }, m.plain(last.sources.concat(last.pip ? last.pip.source : []).map(name).join(', ')));
+        first.classList.add('again'); first.seen = top;
+      }
+      cells.forEach(function (c) { grid.appendChild(c); }); box.appendChild(grid);
+      var side = add(L.name('splitBig'), function () { flip = !flip; pick('flip'); }, m.plain(L.value('side', flip ? 'right' : 'left')), function () { flip = !flip; pick('flip'); }); side.id_ = 'flip';
+      if (last && !on()) { rows.splice(0, 1); cells.unshift(box.firstChild); }                        // above the shapes: found by its place, like they are
+      m.setFocus(at ? side : cells.filter(function (c) { return id ? c.id_ === id : c.classList.contains('on'); })[0] || cells[0]);
+    }
+
+    /* ---- 2. what every pane shows, one after the other; then the picture in picture ---- */
+    function choose(id, sources) {
+      var l = S.layouts[id], n = sources.length, last = remembered('splitLast') || {}, was = on() ? now : last;
+      if (n === l.panes.length) return chooseFront(id, sources);
+      if (id === '1' && !n && was.layout === '1' && was.sources) last = was;
+      page(L.name('splitPane').replace('{n}', n + 1).replace('{m}', l.panes.length), function () { if (n) choose(id, sources.slice(0, -1)); else pick(null, id); });
+      preview(l, sources, null, n);
+      var list = all().filter(function (s) { return sources.indexOf(s) < 0 && can(sources.concat(s)); });
+      list.forEach(function (s) { add(name(s), function () { choose(id, sources.concat(s)); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); });
+      var like = (was.sources || S.sources || [])[n], i = list.indexOf(like);
+      if (i < 0) i = list.map(awake).indexOf(true);
+      m.setFocus(rows[Math.max(i, 0)]);
+    }
+    function chooseFront(id, sources) {
+      var l = S.layouts[id], was = (on() ? now : remembered('splitLast') || {}).pip, place = was && was.place || 'br', size = was && was.size || 'm';
+      var list = all().filter(function (s) { return sources.indexOf(s) < 0 && can(sources, s); });
+      if (!list.length) return id === '1' ? pick() : start(id, sources, null);
+      page(L.name('splitPip'), function () { choose(id, sources.slice(0, -1)); });
+      preview(l, sources, { place: place, size: size }, sources.length);
+      if (id !== '1') add(L.name('splitNone'), function () { start(id, sources, null); });
+      list.forEach(function (s) { add(name(s), function () { start(id, sources, { source: s, place: place, size: size }); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); });
+      var i = was ? list.indexOf(was.source) : -1;
+      m.setFocus(rows[i < 0 ? 0 : i + (id === '1' ? 0 : 1)]);
+    }
+    function front(p) {
+      var s = S.pip.sizes[p.size], k = WHERE[p.place];
+      return [60 + k[0] * (3840 - s[0] - 120), 60 + k[1] * (2160 - s[1] - 120), s[0], s[1]];
+    }
+    function preview(l, sources, pip, next) {
+      var map = screen(l.panes.concat(pip ? [front(pip)] : []), pip ? ' under' : '');
+      [].forEach.call(map.children, function (e, i) {
+        e.classList.remove('item'); e.classList.toggle('next', i === next); e.classList.toggle('front', !!pip && i === l.panes.length);
+        m.text(e.firstChild, sources[i] ? name(sources[i]) : '');
+        m.text(e.lastChild, !sources[i] && l.panes[i] ? l.panes[i][2] + ' × ' + l.panes[i][3] + ' · ' + l.panes[i][4] + ' ' + L.name('hz') : pip && i === l.panes.length ? '?' : '');
+      });
+      m.view().box.appendChild(map);
+    }
+    function start(id, sources, pip) {
+      keep('splitLast', { layout: id, sources: sources, pip: pip });
+      now = { state: 'switching', layout: id, sources: sources, pip: pip, panes: [] }; keep('splitNow', now);
+      run(['start', id].concat(sources, 'pip=' + (pip ? [pip.source, pip.place, pip.size].join() : '')), 'splitOn'); m.close();
+    }
+
+    /* ---- while a split is on: the map ---- */
+    function map(at) {
+      var panes = now.panes || [], box = page(L.name('split')), pip = now.pip;
+      m.view().stop = watch();
+      if ((waiting = now.state !== 'split' || !panes.length)) { add(L.name('splitWait'), m.closeList); add(L.name('splitEnd'), end); m.setFocus(rows[0]); return; }
+      var s = screen(panes.map(function (p) { return p.at; }), pip ? ' under' : ''); box.appendChild(s);
+      cells = [].slice.call(s.children); chosen = Math.min(chosen, cells.length - 1);
+      cells.forEach(function (e, i) {
+        var p = panes[i];
+        m.text(e.firstChild, name(p.source)); m.text(e.lastChild, p.up ? '' : L.name('splitAsleep'));
+        if (p.sound) e.insertAdjacentHTML('beforeend', SPEAKER);
+        e.classList.toggle('front', !!p.pip);
+        e.press = function () { hear(i); };
+        e.seen = function () { chosen = i; top(); about(); };
+      });
+      add('', other, ''); add('', alone, '');
+      if (pip) {
+        add(L.name('splitPlace'), function () { move(1, 0); }, '', function (d) { move(d, 0); });
+        add(L.name('splitSize'), function () { move(0, 1); }, '', function (d) { move(0, d); });
+      }
+      add(L.name('splitPip'), another, m.plain(pip ? name(pip.source) : L.name('splitNone')));
+      add(L.name('splitSwap'), function () { again(); run(['swap'], 'splitOn'); m.close(); });
+      add(L.name('splitOther'), function () { pick(); });
+      add(L.name('splitEnd'), end);
+      about(); m.setFocus(at === undefined ? cells[Math.max(0, panes.map(function (p) { return !!p.sound; }).indexOf(true))] : rows[at] || cells[chosen]);
+    }
+    // The rows that depend on the selected pane
+    function about() {
+      var p = now.panes[chosen], pip = now.pip; if (!p || !rows.length) return;
+      [].forEach.call(cells, function (c, i) { c.classList.toggle('chosen', i === chosen); });
+      m.text(rows[0].firstChild, L.name('splitSource')); rows[0].lastChild.innerHTML = m.plain(name(p.source));
+      m.text(rows[1].firstChild, L.name('splitAlone')); rows[1].lastChild.innerHTML = m.plain(name(p.source));
+      if (pip) { rows[2].lastChild.innerHTML = sign(pip.place); rows[3].lastChild.innerHTML = m.plain(pip.size.toUpperCase()); }
+    }
+    function argument(i) { return now.panes[i].pip ? 'pip' : String(i + 1); }
+    function hear(i) {
+      if (now.panes[i].sound) return;
+      run(['sound', argument(i)]); now.panes.forEach(function (p, k) { p.sound = k === i; });
+      cells.forEach(function (c, k) { var s = c.querySelector('.heard'); if (s) c.removeChild(s); if (k === i) c.insertAdjacentHTML('beforeend', SPEAKER); });
+      quiet = Date.now() + 2500;
+    }
+    function alone() { run(['full', argument(chosen)], 'splitOff'); ended(); }
+    function end() { run(['stop'], 'splitOff'); ended(); }
+    function ended() { now = Object.assign({}, now, { state: 'full' }); keep('splitNow', now); m.close(); }
+    function again() { now = Object.assign({}, now, { state: 'switching' }); keep('splitNow', now); }
+    function move(place, size) {
+      var p = now.pip; if (!p) return;
+      p.place = PLACES[(PLACES.indexOf(p.place) + place + PLACES.length) % PLACES.length]; p.size = SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(p.size) + size))];
+      run(['pip', p.place, p.size]); quiet = Date.now() + 2500;
+      var f = front(p), e = cells[cells.length - 1]; now.panes[now.panes.length - 1].at = f;
+      e.style.left = f[0] / 38.4 + '%'; e.style.top = f[1] / 21.6 + '%'; e.style.width = f[2] / 38.4 + '%'; e.style.height = f[3] / 21.6 + '%'; about();
+    }
+    // Another source for the selected pane. One that is in another pane already changes places with it.
+    function other() {
+      var i = chosen, front_ = !!now.panes[i].pip, had = now.panes[i].source;
+      list(L.name('splitSource'), had, function (s) {
+        var panes = now.sources.slice(), pip = now.pip && Object.assign({}, now.pip), k = panes.indexOf(s);
+        if (k >= 0) panes[k] = had; else if (pip && pip.source === s) pip.source = had;
+        if (front_) pip.source = s; else panes[i] = s;
+        return { panes: panes, pip: pip };
+      });
+    }
+    function another() {
+      list(L.name('splitPip'), now.pip && now.pip.source, function (s) {
+        if (now.sources.indexOf(s) >= 0) return null;
+        return { panes: now.sources.slice(), pip: s && Object.assign({ place: 'br', size: 'm' }, now.pip, { source: s }) };
+      }, now.layout !== '1');
+    }
+    function list(title, had, change, none) {
+      var back = rows.indexOf(m.focus()); page(title, function () { map(back); });
+      if (none) add(L.name('splitNone'), function () { take(change(null)); }).classList.toggle('on', !had);
+      all().forEach(function (s) {
+        var c = change(s); if (!c || !can(c.panes, c.pip && c.pip.source)) return;
+        var e = add(name(s), function () { if (s === had) m.closeList(); else take(c); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); e.classList.toggle('on', s === had);
+      });
+      m.setFocus(rows.filter(function (e) { return e.classList.contains('on'); })[0] || rows[0]);
+    }
+    function take(c) { start(now.layout, c.panes, c.pip); }
+
+    /* ---- what the program says ---- */
+    var quiet = 0;   // just changed from here: what is read now may still be the old state
+    function read() {
+      return m.state().then(function (s) {
+        if (Date.now() < quiet) return false;
+        var was = JSON.stringify([now.state, now.panes, now.pip]); now = s || {}; keep('splitNow', now);
+        if (now.sources && now.state !== 'switching' && now.state !== 'failed') keep('splitLast', { layout: now.layout, sources: now.sources, pip: now.pip });
+        return was !== JSON.stringify([now.state, now.panes, now.pip]);
+      }).catch(function () { return false; });
+    }
+    function watch() {
+      var t = setInterval(function () { read().then(function (changed) { if (changed && cells.concat(rows).indexOf(m.focus()) >= 0) refresh(); }); }, 1500);
+      return function () { clearInterval(t); };
+    }
+    function refresh() { if (!on()) return m.closeList(); var i = waiting ? -1 : rows.indexOf(m.focus()); map(i < 0 ? undefined : i); if (i < 0 && cells[chosen]) m.setFocus(cells[chosen]); }
+
+    return {
+      // The value next to the row in the quick menu
+      show: function () { var l = S.layouts[now.layout]; return m.plain(behind() ? L.name('splitBehind') : on() && l ? l.name.replace(/ \| /g, ' | ') : L.value('', 'off')); },
+      // The menu opens. While a split is on, on the map: that is what it is needed for then.
+      opening: function (at) { row = at; if (on()) map(); },
+      read: function (at) {
+        row = at;
+        return read().then(function (changed) {
+          m.update(); var mine = m.view() && m.view().go === go;
+          if (mine && changed) refresh(); else if (!m.view() && on() && !m.moved()) map();
+        });
+      },
+      behind: behind,
+      open: function (at) { row = at; chosen = 0; if (on()) map(); else pick(); },
+      // An input chosen in the menu while it is one of several on screen: it stays alone. false: it is not one of them
+      leave: function (id) {
+        var s = id.replace('_', '').toLowerCase(), all_ = on() || behind() ? (now.sources || []).concat(now.pip ? now.pip.source : []) : [], i = all_.indexOf(s);
+        if (i < 0) return false;
+        run(['full', now.pip && i === all_.length - 1 ? 'pip' : String(i + 1)], 'splitOff'); ended(); return true;
+      }
+    };
+  };
+})(window);

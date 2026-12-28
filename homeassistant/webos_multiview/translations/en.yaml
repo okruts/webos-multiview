@@ -1,0 +1,2 @@
+configuration:
+  tv: {name: TV address, description: "IP address of the TV with webos-multiview. The app's log shows a key: allow it once with ./install.sh root@<tv> allow \"<key>\""}

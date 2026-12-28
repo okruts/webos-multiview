@@ -1,0 +1,14 @@
+name: test
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 test/test_all.py
+      - run: sh -n install.sh && sh -n quick-menu/add.sh
+      - name: the page still fits webos-quick-menu 1.4.2
+        run: |
+          git clone -q https://github.com/Luciano-Gert/webos-quick-menu /tmp/menu && git -C /tmp/menu checkout -q 5a265ed
+          quick-menu/add.sh /tmp/menu input glasshouse

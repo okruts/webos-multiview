@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Is this pane sharp and in full colour?</title><style>
+html,body{margin:0;height:100%;background:#17181c;overflow:hidden}canvas{position:absolute;left:0;top:0;width:100vw;height:100vh;display:block}</style><canvas></canvas><script>
+/* Open this on the computer in the pane, zoom 100 %, and click for full screen. Everything is drawn in the computer's own pixels. */
+const C = document.querySelector('canvas'), g = C.getContext('2d');
+function draw(W, H) {
+  C.width = W; C.height = H; const k = Math.max(devicePixelRatio, Math.min(W / 1200, H / 900)), m = Math.round(28 * k), B = Math.round(Math.min((W - 4 * m) / 3, H * .17)); let y = m;
+  const text = (s, x, y, size, c) => { g.font = Math.round(size * k) + 'px system-ui, sans-serif'; g.fillStyle = c || '#e6e7eb'; g.fillText(s, x, y); };
+  // A heading, in as many lines as it takes; what follows starts below it
+  const say = t => { let l = ''; t.split(' ').forEach(w => { g.font = Math.round(15 * k) + 'px system-ui, sans-serif'; if (g.measureText(l + w).width > W - 2 * m) { text(l, m, y, 15); y += 21 * k; l = ''; } l += w + ' '; }); text(l, m, y, 15); y += 14 * k; };
+  const box = (x, y, f) => { const d = g.createImageData(B, B); for (let j = 0, i = 0; j < B; j++) for (let q = 0; q < B; q++, i += 4) { const [r, a, b] = f(q, j); d.data[i] = r; d.data[i + 1] = a; d.data[i + 2] = b; d.data[i + 3] = 255; } g.putImageData(d, Math.round(x), Math.round(y)); };
+  const X = [m, 2 * m + B, 3 * m + 2 * B], on = v => v ? [255, 255, 255] : [0, 0, 0], rb = v => v ? [255, 0, 0] : [0, 0, 255];
+  g.fillStyle = '#17181c'; g.fillRect(0, 0, W, H);
+  text('This computer draws ' + W + ' x ' + H + ' pixels', m, y + 22 * k, 24); y += 58 * k;
+  say('1  Sharp?  Three even greys = every pixel is where it belongs. Waves, stripes or a checked pattern = the picture is stretched on its way.');
+  box(X[0], y, (q, j) => on((q + j) & 1)); box(X[1], y, q => on(q & 1)); box(X[2], y, (q, j) => on(j & 1)); y += B + 38 * k;
+  say('2  Full colour?  The two squares look the same = 4:4:4. The left one is duller or darker = the colour has only half the detail (4:2:2, 4:2:0).');
+  box(X[0], y, q => rb(q & 1)); box(X[1], y, (q, j) => rb(j & 1));
+  g.fillStyle = '#0a0ac8'; g.fillRect(X[2], y, B, B); [12, 14, 16, 18].forEach((s, i) => text('Red on blue ' + s, X[2] + 12 * k, y + (30 + i * 34) * k, s, '#ff3b30')); y += B + 38 * k;
+  say('3  Range?  All steps can be told apart, down to the darkest and up to the lightest = right. Several look the same = limited / full RGB is mixed up.');
+  const n = 11, w = (W - 2 * m) / n, h = 46 * k; for (let i = 0; i < n; i++) { const a = i * 3, b = 225 + i * 3; g.fillStyle = `rgb(${a},${a},${a})`; g.fillRect(m + i * w, y, w + 1, h); g.fillStyle = `rgb(${b},${b},${b})`; g.fillRect(m + i * w, y + h, w + 1, h); } y += 2 * h + 38 * k;
+  say('4  Text?  A black ring around the light letters = shrunk by the computer (macOS), or sharpened by the TV.');
+  g.fillStyle = '#2a2c33'; g.fillRect(m, y, W - 2 * m, 74 * k); text('The quick brown fox jumps over the lazy dog 0123456789', m + 14 * k, y + 30 * k, 15, '#f4f5f8'); text('illness will fill the mill | The quick brown fox jumps over the lazy dog', m + 14 * k, y + 58 * k, 12, '#f4f5f8');
+}
+// The browser knows the exact number; it only counts when it is about what the window's size says
+new ResizeObserver(([e]) => { const b = (e.devicePixelContentBoxSize || [])[0], n = (css, exact) => { const v = Math.round(css * devicePixelRatio); return exact && Math.abs(exact - v) < 3 ? exact : v; }; draw(n(innerWidth, b && b.inlineSize), n(innerHeight, b && b.blockSize)); }).observe(C, window.chrome ? { box: 'device-pixel-content-box' } : {});
+addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+</script></html>

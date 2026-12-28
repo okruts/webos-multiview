@@ -1,0 +1,8 @@
+{
+  "text_size": 150,
+  "max_rate": 120,
+  "layout": "50",
+  "sources": ["hdmi1", "hdmi2"],
+  "pages": {},
+  "apps": {"YouTube": "youtube.leanback.v4"}
+}

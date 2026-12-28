@@ -1,0 +1,21 @@
+{
+  "id": "com.webos.app.quickinputpicker",
+  "version": "1.0.0",
+  "vendor": "quick-menu",
+  "type": "web",
+  "main": "index.html",
+  "title": "Quick Menu: inputs",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "visible": false,
+  "defaultWindowType": "overlay",
+  "transparent": true,
+  "locationHint": "west",
+  "handlesRelaunch": true,
+  "keepAlive": true,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "disableBackHistoryAPI": true,
+  "resolution": "1920x1080",
+  "trustLevel": "trusted"
+}
