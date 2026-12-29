@@ -33,6 +33,14 @@ Every one of the chip's other paths can write into the main window's frame buffe
 - **Way 2** = path 2 "S0", with which LG makes a tiny copy of every main picture. Its task (0x50260480) waits for a start flag from the main window's task. Here
   it sets that flag itself after each picture. It has less than 0.5 ms for that: at LG's priority the main window's task went first now and then, and the
   picture was torn for 0.8 s every 8 s (the two inputs' beat). With its priority above the main one's: none in 460 screenshots.
+- **Way 1 has the same problem** (found 2026-12-29 by a user who saw "noise like an old TV"): its task, `IPP1_TASK`, has priority 13, the main window's 15. When both computers'
+  pictures end at the same moment (every 21 s) the pane's picture went to a wrong place for a picture or more: all of it sideways. Rare with 128 lines between two
+  pictures (1 of 2600 screenshots), 16 times in 13 beats with 90 lines. With the ways' tasks first: none in about 80 beats (4700 screenshots; one was not clear), and the main picture did not suffer. `turns()` in compose.py.
+  The chip's tasks (chain at record + 8, name + 0x38, entry + 0x28, priority + 0x30, highest 15): IPP0 15, IPP1 13, IPP2 12, IPP3 11, ND0 9, ND1 8, ME0 7, ME1 6, FMS 5, IPP4 3,
+  PQ 2, LOOP 1. Way 3 (IPP3) is still behind the main one: not seen to fail, not tested for this.
+- **Torn when something moves**: one frame for all means that the display overtakes the writer, or the other way round, once per beat. How long that is seen depends only on
+  the pace of the lines: 2160 lines in 7.87 ms (2288 lines per picture) against the display's 8.00 (2250) = 0.34 s every 21.4 s, measured with a strip that has another
+  shade in every picture. With 2250 lines (`PACE` in edid.py) only the top 16 lines are one picture late for a moment. Used with two computers; not measured with more.
 - Ways 1 and 2 only write complete pictures: with a size smaller than the signal they count pictures, but nothing arrives in the frame.
 - **Way 3** = path 3, LG's screen recorder (`MCU_DE_IO_RunFrameForWebOS`). Console `VTG 3 2 2` = from unit 3, one frame, `VTG 0 0` = off. It makes every
   picture as large as its settings say (0x3ffe29fc + 0x28; LG: 1920 x 1080): a 1200 x 720 pane showed a piece of an enlarged picture, with the colour of the

@@ -52,9 +52,8 @@ FIRMWARE = {
               (0x40019430, 0x560577c0, 0x560470c0),                  # the main window's task does not switch its input off
               (0x5025530c, 0x4000312c, 0x4001ffcc),                  # our code in front of the size function
               (0x3ffe09f0, 0x5026079c, 0x4001ffe0)),                 # LG's tiny copy for every main picture becomes the same call, to get it going
-        # Its task has less than half a millisecond between two pictures. LG's order lets the main window's task go first, and whenever that ran at this
-        # very moment the picture was torn to pieces, for a second in every eight. (task record + 0x30: priority, twice)
-        first=((0x3ffee590, 0x0f0f0000, 0x0e0e0000), (0x3ffedc20, 0x0c0c0000, 0x0f0f0000)),
+        # The main window's task and those of ways 1 and 2 (task record + 0x30: priority, twice): see turns()
+        turns={0: (0x3ffee590, 15), 1: (0x3ffee0d8, 13), 2: (0x3ffedc20, 12)},
         nothing=0x400173c8,                                          # a function that only returns 0
         off=1 << 24, writer2=(0xcc8c3160, 0xcc8c3440),               # LG has its two writers switched off with this bit
         way3=((0x3ffe0bbc, 0x50292ba0, 0x400173c8),                  # does not lay out its frame buffer either
@@ -66,6 +65,7 @@ FIRMWARE = {
 FULL_COLOUR = 0x2a                                                    # 4:4:4 from the capture to the frame, two bits each
 AWAY = (0, H)                                                          # a place in the frame's memory that is never shown: below the picture
 LOADED = {}                                                           # our code as the chip has read it back to this process: it stays until the power goes
+TURNS = set()                                                         # the ways whose tasks go before the main window's
 FRAME = {}                                                            # the main window's frame as open() found it
 
 
@@ -108,9 +108,18 @@ def refresh(f): return [(record(f, 0) + 0x288, 0x0fffffff)]                     
 def known(f, seen=[]):
     """LG's code is where we expect it, or already changed by us: anything else means that this is not the firmware we know."""
     if seen: return
-    words = [*f['show'], *f['store'], f['keep'], *f['way1'], *f['way2'], *f['first'], *f['way3']]; now = scaler.read(*((a, 1) for a, _, _ in words))
-    if any(now[a] not in (lg, new) for a, lg, new in words): raise OSError('the scaler chip holds something unexpected')
+    words = [*f['show'], *f['store'], f['keep'], *f['way1'], *f['way2'], *f['way3']]; tasks = f['turns'].values(); now = scaler.read(*((a, 1) for a, *_ in (*words, *tasks)))
+    if any(now[a] not in (lg, new) for a, lg, new in words) or any(now[a] not in [n * 0x01010000 for n in (lg, 13, 14, 15)] for a, lg in tasks): raise OSError('the scaler chip holds something unexpected')
     seen.append(True)
+
+
+def turns(f, way, on):
+    """The task of a way has less than half a millisecond between two pictures to say where the next one goes. In LG's order the main window's task is
+    the first, and whenever both had to run at the same moment (every 8 to 20 seconds, as the computers' clocks drift) the way's picture was written to
+    the wrong place: it jumped sideways, or was torn to pieces. So the tasks of the ways in use go first, 2 before 1. Never one that is not in use:
+    LG's own work with it is not worth a late main picture."""
+    (TURNS.add if on else TURNS.discard)(way); first = sorted(TURNS, reverse=True); new = {0: 15 - len(first), **{w: 15 - n for n, w in enumerate(first)}}
+    scaler.write((a, (new[w] if TURNS and w in new else lg) * 0x01010000) for w, (a, lg) in f['turns'].items())
 
 
 def words_of(f, own, ten, second):
@@ -238,10 +247,11 @@ def join(way, receiver, signal, at, second=False):
         source(2, 6, 3, receiver); register(f['selector'], before)                                # LG's driver turns the second window's unit to this input: back,
         select(f, 1, receiver)                                                                    # and unit 1 instead
         scaler.write([(f['timing'] + 100 + 4 * i, x) for i, x in enumerate(line)] + [(r + o, x) for o, x in todo.items() if o not in (0, 0x18, 0x6c)] + [(r + 0x140, 0), (r + 0x148, 0)])
+        turns(f, 1, True)
     if way == 2:
         select(f, unit, receiver); describe(f['buffers'][2], at, (w, h))
         if unit == 3: whole_unit3(f, size)
-        scaler.write([(f['timing'] + 100 * unit + 4 * i, x) for i, x in enumerate(line)] + ours(f['first']) + ours(f['way2'])); time.sleep(0.03)
+        scaler.write([(f['timing'] + 100 * unit + 4 * i, x) for i, x in enumerate(line)]); turns(f, 2, True); scaler.write(ours(f['way2'])); time.sleep(0.03)
         scaler.write([(f['active2'] + 0x28c, 0)] + [(r + o, todo.get(o, 0)) for o in range(0, 0x298, 4)]); time.sleep(0.03)
         switch(f, 'writer2', True)
     if way == 3:
@@ -266,12 +276,12 @@ def leave(way, second=False):
     if not f: return
     if way == 1:
         before = register(f['selector']); source(2, 0, 0, 0); time.sleep(0.05); register(f['selector'], before); select(f, 1)
-        scaler.write(lgs(f['way1']) + [(f['cache'][1], 0)])                                       # 0: LG's code works its addresses out again
+        turns(f, 1, False); scaler.write(lgs(f['way1']) + [(f['cache'][1], 0)])                                       # 0: LG's code works its addresses out again
     if way == 2:
         switch(f, 'writer2', False)
         copy = f['way2'][-1][0]                                                                   # its task has to come to rest before its code is changed
         for _ in range(2): scaler.write([(copy, f['nothing']), (record(f, 2) + 0x10, 0), (f['active2'] + 0x10, 0)]); time.sleep(0.08)
-        scaler.write(lgs(f['way2']) + lgs(f['first'])); register(f['mute'][2], 0)
+        scaler.write(lgs(f['way2'])); turns(f, 2, False); register(f['mute'][2], 0)
         if second: whole_unit3(f, None)
         select(f, unit_of(2, second))
     if way == 3:

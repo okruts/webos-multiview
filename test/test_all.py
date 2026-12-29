@@ -31,7 +31,8 @@ for k, (name, panes) in layouts.LAYOUTS.items():
         ok('%dx%d: fits HDMI 2.0 and leaves time between pictures' % (w, h), clk <= 600 and vb >= edid.MIN_VBLANK, (clk, vb))
         ok('%dx%d: 120 Hz up to 2160 wide' % (w, h), (round(hz) == 120) == (w <= 2160), hz); ok('checksums', all(sum(e[i:i + 128]) % 256 == 0 for i in (0, 128)) and len(e) == 256)
         ok('port, sound and name kept', edid.port_of(e) == 2 and b'\x23\x09\x57\x07' in e and split.ours(e) and not split.ours(stock))
-ok('hub quirk avoided', edid.timing(1920, 2160, 60)['clk'] == 277.24); ok('too fast for the cable', edid.timing(2400, 2160, 120) is None)
+t = edid.timing(1680, 2160, 120, pace=True); ok("two computers: lines at the TV's pace, not quite its rate", abs((1680 + 160) * 2160 / t['clk'] / 1000 - 8) < 0.01 and 119.9 < t['hz'] < 119.99, t)
+ok('too wide for that: as little blanking as works', edid.timing(2160, 2160, 120, pace=True) == edid.timing(2160, 2160, 120)); ok('hub quirk avoided', edid.timing(1920, 2160, 60)['clk'] == 277.24); ok('too fast for the cable', edid.timing(2400, 2160, 120) is None)
 ids = [edid.build(stock, w, h)[0][12:16] for w, h in {p[2:] for _, ps in layouts.LAYOUTS.values() for p in ps}]; ok('every size has its own identity', len(set(ids)) == len(ids))
 ok('another identity on request', edid.build(stock, 1200, 720, version=2)[0][12:16] not in ids and edid.build(stock, 1200, 720, version=2)[0][54:126] == edid.build(stock, 1200, 720)[0][54:126])
 ok('the wide pane is the main window', layouts.main_of(layouts.LAYOUTS['25'][1], [0, 1]) == 1 and layouts.main_of(layouts.LAYOUTS['50'][1], [0, 1]) == 0)
@@ -140,7 +141,7 @@ ok('X at the picture in picture: the two panes again', q.shut() is True and begu
 
 # The scaler chip, made up: LG's words are only replaced where they are the known ones, and close() writes every one of them back
 f = next(iter(compose.FIRMWARE.values())); colour = next(iter(scaler.FIRMWARE.values())); ok('one list of firmware versions', list(compose.FIRMWARE) == list(scaler.FIRMWARE))
-lgs = [*f['show'], *f['store'], f['keep'], *f['way1'], *f['way2'], *f['first'], *f['way3']]; second_ = [*colour['words'], *colour['second'], (colour['pointer'][0], colour['pointer'][1], 0)]
+lgs = [*f['show'], *f['store'], f['keep'], *f['way1'], *f['way2'], *((a, lg * 0x01010000, None) for a, lg in f['turns'].values()), *f['way3']]; second_ = [*colour['words'], *colour['second'], (colour['pointer'][0], colour['pointer'][1], 0)]
 ok('no word twice, but for the pointer both use', len({a for a, _, _ in lgs + second_}) == len(lgs + second_) - 1)
 spans = sorted((a, a + 4 * len(w)) for a, w in ((colour['detour'], colour['code']), f['code'])); ok('our code does not overlap and leaves the spare word alone', spans[0][1] <= spans[1][0] and spans[1][1] <= colour['spare'], spans)
 m, own, signal = f['main'], (1920, 2160), (1920, 1080, 120, 285790); mem, reg, sent, asked = {}, {}, [], []
@@ -151,7 +152,7 @@ debug = list(range(100, 100 + len(f['guard']['code']))); f['guard']['lg'] = zlib
 
 def wake():
     mem.clear(); mem.update({a: lg for a, lg, _ in lgs + second_}); mem.update({a: 0x33 & ~bits for a, bits, _ in (*f['plain'], f['depth'])}); reg.clear(); reg.update(registers); sent.clear(); asked.clear()
-    mem.update({f['guard']['jump'][0]: f['guard']['jump'][1], **{f['guard']['at'] + 4 * i: x for i, x in enumerate(debug)}}); compose.guard.__defaults__[0].clear(); early.clear()
+    mem.update({f['guard']['jump'][0]: f['guard']['jump'][1], **{f['guard']['at'] + 4 * i: x for i, x in enumerate(debug)}}); compose.guard.__defaults__[0].clear(); early.clear(); compose.TURNS.clear()
     mem.update({f['out3'][0]: f['out3'][1], m + 0x2c: 3 << 2 | 2, m + 0x30: 9600 << 16 | 4800, m + 0x34: 1 << 18, m + 0x38: 0x91f73000, m + 0x3c: 0x69800000}); compose.LOADED.clear(); compose.FRAME.clear(); compose.known.__defaults__[0].clear(); scaler.code.__defaults__[0].clear()
 
 
@@ -192,6 +193,8 @@ for name, joined, second in (('nothing', {}, False), ('one', {1: 3}, False), ('t
     for way, receiver in joined.items(): compose.join(way, receiver, signal, places[way], second)
     compose.show(); ok(name + ': each unit has its receiver', all(reg[f['selector']] >> 4 * compose.unit_of(w, second) & 15 == r + 2 for w, r in joined.items()), hex(reg[f['selector']]))
     ok(name + ': each picture at its place', all(at(f['buffers'][w]) == (places[w][1] * 4800 + places[w][0] * 5 // 4, places[w][1] * 9600 + places[w][0] * 5 // 2) for w in joined)); ok(name + ': as it was left', compose.intact(joined, second) == [], compose.intact(joined, second))
+    turn = {w: mem[a] // 0x01010000 for w, (a, _) in f['turns'].items()}; used = [w for w in (2, 1) if w in joined]
+    ok(name + ': the ways in use go before the main window', [turn[w] for w in used + [0]] == list(range(15, 14 - len(used), -1)) and all(turn[w] == f['turns'][w][1] for w in (1, 2) if w not in joined), turn)
     if 3 in joined: ok(name + ': way 3 makes no picture of another size', mem[f['out3'][0]] == 1080 << 16 | 1920)
     busy = 2 if second else 3
     if busy in joined and (second or len(joined) > 2):
@@ -201,7 +204,7 @@ for name, joined, second in (('nothing', {}, False), ('one', {1: 3}, False), ('t
     if 3 in joined: mem[compose.record(f, 3)] = 0; ok(name + ': a screenshot took way 3', 3 in compose.intact(joined, second)); compose.join(3, 1, signal, places[3])
     asks = []; scaler.read = lambda *r: asks.append(r) or answer(*r); compose.close(set(joined)); scaler.full_quality(False); scaler.read = answer
     ok(name + ": LG's values are back", not differs(), differs()); ok(name + ': without a question to the chip', not asks)
-wake(); compose.open_frame(own, (0, 0)); [compose.join(w, r, signal, (1920, 0)) for w, r in ((1, 3), (2, 0), (3, 1))]; compose.show(); compose.FRAME.clear(); compose.close(lost=True); scaler.full_quality(False)
+wake(); compose.open_frame(own, (0, 0)); [compose.join(w, r, signal, (1920, 0)) for w, r in ((1, 3), (2, 0), (3, 1))]; compose.show(); compose.FRAME.clear(); compose.TURNS.clear(); compose.close(lost=True); scaler.full_quality(False)
 ok("the service died: LG's values are back", not differs(), differs())
 wake(); mem.update({m + 0x30: 7680 << 16 | 3840, m + 0x34: 0}); compose.open_frame((2160, 2160), (0, 0), False); compose.join(1, 3, (1680, 2160, 120, 1), (2160, 0))
 ok('8 bit frames', mem[f['depth'][0]] & 0x300 == 0x200 and compose.LOADED[8] == f['eight'][8] and at(f['buffers'][1]) == (2160, 4320), at(f['buffers'][1]))

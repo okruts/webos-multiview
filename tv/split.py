@@ -76,7 +76,7 @@ def announce(wanted, conf):
         now = hdmi.read(ports[n])
         if not ours(now): keep[str(n)] = now.hex()
         rates = [r for r in (120, 60) if r <= min(top, conf['max_rate'])]
-        e, m = edid.build(bytes.fromhex(keep[str(n)]), w, h, rates, 'Split %dx%d' % (w, h), conf['text_size'], version=conf['identity'].get('hdmi%d' % n, edid.VERSION)); modes[n] = [[t['w'], t['h'], round(t['hz'])] for t in m]
+        e, m = edid.build(bytes.fromhex(keep[str(n)]), w, h, rates, 'Split %dx%d' % (w, h), conf['text_size'], version=conf['identity'].get('hdmi%d' % n, edid.VERSION), pace=len(wanted) == 2); modes[n] = [[t['w'], t['h'], round(t['hz'])] for t in m]
         if now[:256] != e: new.append((ports[n], e))
     write(RUN + '/edids.json', keep)
     new += [(ports[int(n)], bytes.fromhex(e)) for n, e in keep.items() if int(n) in ports and int(n) not in wanted and ours(hdmi.read(ports[int(n)]))]

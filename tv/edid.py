@@ -8,12 +8,19 @@ import math
 
 HDR = bytes((0, 255, 255, 255, 255, 255, 255, 0))
 MIN_VBLANK = 50              # lines. With 20 the scaler is not ready for the next picture at 120 Hz (measured on O22N)
+PACE = 90                    # lines. At 120 Hz the TV shows 2160 of 2250. A pane that arrives at another pace is overtaken line by line: torn for 0.35 s every 20 s.
+                             # Leaves the scaler a third less time between two pictures: only measured with two computers
 VERSION = 1                  # part of the identity (1..15). Computers remember a screen's sizes per identity: "identity" in config.json gives an input another one
 
 
-def timing(w, h, hz, limit=600):
-    """Reduced-blanking timing for w x h, or None above `limit` MHz: the usual blanking first (CVT RB1), then as little as works."""
-    for hf, hs, hb, us in ((48, 32, 80, 460), (8, 32, 40, 460), (8, 32, 40, 0)):
+def timing(w, h, hz, limit=600, pace=False):
+    """Reduced-blanking timing for w x h, or None above `limit` MHz: the TV's own pace first (`pace`), then the usual blanking (CVT RB1), then as little as works."""
+    for hf, hs, hb, us in ((48, 32, 80, None), (48, 32, 80, 460), (8, 32, 40, 460), (8, 32, 40, 0)):
+        if us is None:                                                                     # as fast as the TV shows it. Not quite 120 Hz: the two must not drift too slowly,
+            if not pace or (h, hz) != (2160, 120): continue                                            # or the moment when one overtakes the other lasts
+            htotal = w + hf + hs + hb; clk = math.floor(htotal * (h + PACE) * hz * 0.9996 / 1e4) / 100
+            if clk <= limit: return dict(w=w, h=h, clk=clk, hf=hf, hs=hs, hb=hb, vf=3, vs=10, vb=PACE - 13, hz=clk * 1e6 / htotal / (h + PACE))
+            continue
         blank = max(MIN_VBLANK, math.ceil(us * 1e-6 * hz * h / (1 - us * 1e-6 * hz)) + 1); htotal = w + hf + hs + hb
         if not us: blank = max(MIN_VBLANK, int(limit * 1e6 / hz / htotal) - h)              # all lines the clock leaves room for
         v = h + blank; clk = math.floor(htotal * v * hz / 1e4) / 100                         # EDID counts in 10 kHz; rounded down
@@ -60,9 +67,9 @@ def size_cm(w, h, scale):
     return tuple(max(1, round(x / (0.96 * scale) * 2.54)) for x in (w, h))
 
 
-def build(stock, w, h, rates=(120, 60), name='Split', scale=150, tmds=600, version=VERSION):
+def build(stock, w, h, rates=(120, 60), name='Split', scale=150, tmds=600, version=VERSION, pace=False):
     """(EDID, modes) for a w x h pane, from the TV's own EDID `stock`. rates: wished refresh rates, the preferred one first."""
-    modes = [t for t in (timing(w, h, hz, tmds) for hz in rates) if t]
+    modes = [t for t in (timing(w, h, hz, tmds, pace) for hz in rates) if t]
     if not modes: raise ValueError('no refresh rate fits %dx%d' % (w, h))
     cm = size_cm(w, h, scale); serial = version << 28 | w << 14 | h
     out = bytearray(HDR) + stock[8:12] + serial.to_bytes(4, 'little') + stock[16:18] + b'\x01\x03\x80'
