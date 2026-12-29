@@ -1,6 +1,6 @@
 """Small changes to LG's running services, in memory only: a restart of the service or of the TV undoes them.
 Every place is found by the name of the function it is in, never by a fixed address, and is checked before it is written."""
-import os, struct
+import functools, os, struct
 
 RETURN_0, RETURN_1, RETURN = b'\x00\x20\x70\x47', b'\x01\x20\x70\x47', b'\x70\x47'        # Thumb: movs r0, #n; bx lr
 
@@ -14,6 +14,7 @@ def pid_of(name):
     raise OSError(name + ' is not running')
 
 
+@functools.lru_cache(8)
 def symbols(path):
     """{function name: (address, size)} from a 32-bit ELF file's dynamic symbol table."""
     d = open(path, 'rb').read(); out = {}
@@ -31,8 +32,8 @@ def symbols(path):
 
 class Program:
     """A running program, or a library loaded in it."""
-    def __init__(self, name, lib=None):
-        self.pid = pid_of(name); self.base = None
+    def __init__(self, name, lib=None, pid=None):
+        self.pid = pid or pid_of(name); self.base = None
         for line in open('/proc/%d/maps' % self.pid):
             f = line.split()
             if len(f) > 5 and os.path.basename(f[5]).startswith(lib or name) and f[2] == '00000000':

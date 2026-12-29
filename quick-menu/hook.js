@@ -9,7 +9,7 @@
       .concat(Object.keys(was).map(function (k) { return was[k]; })).forEach(function (f) { if (typeof f !== 'function') throw new Error('this version of the menu is different'); });
 
     var page = SplitPage({ openView: function (r, title) { return openView(r, title); }, option: option, view: function () { return list; }, focus: function () { return focus; }, back: leaveList, closeList: closeList,
-      moved: function () { return picking || arranging || moved || mode !== 'quick'; }, setFocus: function (e) { setFocus(e); }, close: close, el: el, text: text, plain: plain, Labels: Labels, nameOf: nameOf, inputs: function () { return inputs; }, update: updateAll });
+      moved: function () { return picking || arranging || moved || mode !== 'quick'; }, setFocus: function (e) { setFocus(e); }, close: close, el: el, text: text, plain: plain, step: STEP, Labels: Labels, nameOf: nameOf, inputs: function () { return inputs; }, update: updateAll });
 
     /* ---- the row. It can be moved, taken out and added again like the others ---- */
     ICON.split = icon('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14"/>');
@@ -63,11 +63,12 @@
       if (picking !== pick) { picking = pick; tidy = false; updateAll(); }
       // Laid out before it comes in. While a split is on, that is what the menu is needed for: it opens on the map
       if (!tidy) was.rest();
-      if (!pick && view !== 'full') page.opening(row);
+      if (!pick && view !== 'full') page.opening(row, view === 'split' ? asked : undefined);
       if (pick && loaded) blind = false;   // nothing of the picture is shown, so nothing has to be waited for
       was.open(view); blind = b;
       if (pick) updateAll();
     };
+    var asked = '';   // the window of the split that LG's own toolbar is at (toolbar/)
     // The Input button again: the next input is selected, and OK chooses it
     function nextInput() {
       active = Date.now(); moved = true;
@@ -79,16 +80,18 @@
     }
     // The Settings button while only the inputs are there: the whole menu, with what it says read now
     function whole() { active = Date.now(); picking = ready = false; closeList(); updateAll(); refresh(session); }
+    function options() { active = Date.now(); finish(); if (mode === 'full') closeFull(); picking = false; closeList(); updateAll(); page.opening(row, asked); }
     pressed = function (p) {
+      if (p.view === 'split') asked = p.app || '';
       if (p.preload || !opened || Date.now() - wokeAt < LATE) return was.pressed(p);
-      if (p.view === 'inputs') nextInput(); else if (picking) whole(); else was.pressed(p);
+      if (p.view === 'split') options(); else if (p.view === 'inputs') nextInput(); else if (picking) whole(); else was.pressed(p);
     };
 
     drawRows(); updateAll();
     window.Menu.open = function (view) { open(view); };
     if (opened) {   // the button started the page itself: it has opened as the original would
       var first = TV.launchParams();
-      if (first.view === 'inputs') { picking = true; updateAll(); setFocus(start()); } else if (first.view !== 'full') page.opening(row);
+      if (first.view === 'inputs') { picking = true; updateAll(); setFocus(start()); } else if (first.view !== 'full') page.opening(row, first.view === 'split' ? first.app || '' : undefined);
     }
   })(); } catch (e) { if (window.console) console.error('webos-multiview: no Split screen, ' + e.message); }
   /* } webos-multiview */

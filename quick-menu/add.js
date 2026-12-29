@@ -26,6 +26,7 @@ if (!remove) {
   // What hook.js wraps and uses. The menu looks once more itself when it starts.
   var missing = ['move', 'setFocus', 'openView', 'dropView', 'layout', 'drawView', 'refresh', 'start', 'rest', 'open', 'leaveTo', 'pressed', 'canHold', 'offered', 'tick', 'quick', 'drawRows', 'updateAll', 'readInput',
     'closeList', 'leaveList', 'closeFull', 'finish', 'option', 'still', 'wait', 'close', 'nameOf', 'saveOwn', 'keepList', 'paintLogos', 'drawClock', 'el', 'text', 'plain'].filter(function (n) { return !new RegExp('\\bfunction ' + n + '\\(').test(menu); });
+  if (!/\bvar STEP\b/.test(menu)) missing.push('STEP');
   if (missing.length || end < 0 || !load.test(files['index.html']) || !/root\.QUICK\b/.test(files['pages.js'])) stop(/function leaveList\(/.test(menu) ? NEW + (missing.length ? ' (' + missing.join(', ') + ')' : '') : OLD);
   files['index.html'] = files['index.html'].replace(load, function (at) { return '<!-- ' + TAG + ' -->\n<link rel="stylesheet" href="split.css">\n<script src="mine/split.js"></script>\n<script src="split.js"></script>\n<!-- /' + TAG + ' -->\n' + at; });
   files['menu.js'] = menu.slice(0, end) + read(path.join(__dirname, 'hook.js')) + menu.slice(end);

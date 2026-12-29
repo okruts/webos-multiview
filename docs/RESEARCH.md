@@ -111,6 +111,23 @@ VRR also reserves the second scaler, so the split's mode lists do not offer it.
   (2160 lines, 120 Hz, 4:4:4; measured 118.8 frames/s on 1920x2160). Only for known chip firmware versions.
 - The second window keeps at most 1920 columns, so the wider pane must be the main window.
 
+## Videos of apps
+- Every video of an app has a player process of its own (`starfish-media-pipeline`; some apps, like YouTube, have the player inside). Its library
+  `libav-connector.so` asks `multiviewcontroller` for the split and `videooutputd` for a window: MAIN or SUB0.
+- Which of the two is decided by name, not by the order in the split: `MultiviewConnector::getAppPriority` goes through 17 names (livetv, hdmi, usbc, dp,
+  youtube, lgchannels, browser, airplay, miracast, chromecast, camera, twitch, tiktok, spotify, lgshop, chromecast-settings, mediadiscovery). The first one
+  found is MAIN, the next SUB0. Any other app gets -1, "Invalid status": the player goes on playing without a window, and because a web app is see-through where
+  its video belongs, one sees the picture behind it. LG's own Multi View does the same with such an app. Found with MEGOGO on 2026-12-29.
+- With "the next place" instead of -1 (one instruction, in memory) it takes SUB0 like YouTube, also when it was already playing full screen.
+- The second window is always drawn in front of the main one, and an input is first by name. So for an input in front of an app both are told the other way round
+  (`Players.under`): the app gets MAIN, the input SUB0. The scaler changes for the second window must stay off then, or the app's picture turns green.
+- LG numbers the windows of a split in the order they were last placed, the one in front first, and says by number which one is heard (`audioOutList`; two while mixing).
+  The toolbar at a window (`starfish_flutter_systemui`) uses `switchAudio`, `setMixAudio {index, audioProperty: audio_mixing | normal}`, `closeApp {appId}`, and starts
+  `com.webos.app.multiviewsettings {appId, loc}` for "...". That app has a tile, so the application manager does not read its description again.
+- What does not help: another order in the split, pausing, `com.webos.media/setSink` (refused in a split, ends the player outside of one), adding the app to the
+  Multi View list of `com.webos.service.systemprofile`.
+- A split cannot be started while the main input sends 4K at 120 Hz ("restriction"). Coming from another layout it can end up at that, and works.
+
 ## Mode lists (EDID)
 - `/proc/lg/hdmi20/port<N>/edid_file_rw` reads and writes an input's EDID as text (512 bytes); V4L2 control 0x985909 (`V4L2_CID_EXT_HDMI_HPD`,
   {port + 1, 2}) on the `hdmi20_v4l2` device makes the computer read it again. N is not the HDMI number: the CEC address in the EDID tells.

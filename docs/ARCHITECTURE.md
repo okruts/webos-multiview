@@ -34,7 +34,8 @@ stays free for the picture in picture. Apps and web pages are windows of LG's Mu
     HDMI ─ way 3 ────┘                  LG's second window (PiP) ┤
                                         web pages (graphics) ────┘
 
-Only one video can be in LG's second window: that is why there is one video source next to the inputs, whatever the layout.
+Only one video can be in LG's second window: that is why there is one video source next to the inputs, whatever the layout. LG gives a window in a
+split to 17 apps it knows by name only; `changes.py` (`Players`) opens it for every app.
 
 ## tv/
 | File | Job | Knows about LG |

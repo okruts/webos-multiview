@@ -147,7 +147,7 @@ class Split:
     """Runs as a service of its own for as long as a split does: makes it, takes commands at a socket, follows the computers as they come and go, and
     cleans up when the split is left with the remote. It has to outlive every hiccup of LG's services: without it nobody would clean up."""
     def __init__(self):
-        self.p = None; self.main = None; self.ways = {}; self.stale = set(); self.multi = False; self.frame = False; self.queue = []; self.events = {}; self.heard = None; self.again = []; self.hidden = self.asleep = self.behind = False
+        self.p = None; self.main = None; self.ways = {}; self.stale = set(); self.multi = False; self.frame = False; self.queue = []; self.events = {}; self.heard = self.ear = None; self.mixed = self.under = False; self.again = []; self.hidden = self.asleep = self.behind = False
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         if os.path.exists(SOCKET): os.remove(SOCKET)
         self.server.bind(SOCKET); self.server.listen(8); self.reset()
@@ -180,6 +180,7 @@ class Split:
         while True:
             for c in select.select([self.server], [], [], max(0, min(0.1, end - time.time())))[0]: self.accept()
             if any(a[0] in ('start', 'stop', 'swap', 'full') for _, a in self.queue): raise Interrupted()
+            changes.players.look()
             if time.time() >= end: return
 
     def until(self, ready, seconds, step=0.15):
@@ -197,7 +198,7 @@ class Split:
     def say(self, state_, **k):
         """state.json: what the menu and Home Assistant show."""
         p = self.p; g = {i: self.signal(i) if is_input(s) else None for i, s in enumerate(p['sources'])} if p and state_ == 'split' else {}
-        info = [{'source': s, 'name': p['names'][s], 'at': list(p['panes'][i]), 'sound': i == self.heard, 'pip': bool(p['pip']) and i == len(p['sources']) - 1,
+        info = [{'source': s, 'name': p['names'][s], 'at': list(p['panes'][i]), 'sound': i == self.heard or self.mixed and self.window(i) != self.window(self.heard) and i in (self.ear, len(p['sources']) - 1), 'pip': bool(p['pip']) and i == len(p['sources']) - 1,
                  **({'signal': list(g[i][:3]) if g.get(i) else None, 'up': self.up(i)} if is_input(s) else {'up': True})} for i, s in enumerate(p['sources'])] if p else []
         message = '; '.join('%s %s' % (p['names'][p['sources'][i]], why) for i, why in sorted(self.problem.items())) if p else ''
         note(**{**dict(state=state_, panes=info, message=message), **(dict(layout=p['layout'], name=p['name'], pip=p['pip'], sources=p['sources'][:len(p['sources']) - bool(p['pip'])]) if p else {}), **k})
@@ -212,7 +213,8 @@ class Split:
         t = time.time(); was = self.p; back = state().get('back') if was else foreground() or 'com.webos.app.hdmi1'; order = p['sources']
         base = len(LAYOUTS[p['layout']][1]); left = min(range(base), key=lambda i: p['panes'][i][:2])
         sound = next((i for i, s in enumerate(order) if was and self.heard is not None and s == was['sources'][self.heard]), left)       # what was heard before, or the pane on the left
-        self.loosen(); scaler.hush(True); self.ports = hdmi.ports(); self.modes = {}; self.p = p; self.main = None; self.heard = None; self.behind = False; self.reset(); self.say('switching', back=back); did = changes.apply(True)
+        self.loosen(); scaler.hush(True); self.ports = hdmi.ports(); self.modes = {}; self.p = p; self.main = None; self.heard = self.ear = None; self.mixed = self.behind = False; self.reset(); self.say('switching', back=back)
+        changes.players.under = bool(p['pip']) and is_input(p['pip']['source']) and not p['ins'] and '://' not in order[0]; did = changes.apply(True)
         names = inputs(); awake = [i for i in p['ins'] if names[order[i]]['signal'] and i not in without]; self.ten = compose.fits_ten(x for x, *_ in p['panes'][:base])
         self.main = main_of(p['panes'], awake)
         if p['ins'] and self.main is None: raise Broken('no computer sends a picture any more')
@@ -232,7 +234,7 @@ class Split:
                 log('%s is slow, the others first' % p['names'][order[self.main]]); return self.start(p, (*without, self.main))
         log('main window %.1f s' % (time.time() - t))
         if p['composed']: self.compose(awake)
-        elif self.second(): self.detail = scaler.full_quality()
+        elif self.second() and not self.under: self.detail = scaler.full_quality()                        # made for an input in the main window: with an app there it turns green
         log('chip %.1f s' % (time.time() - t)); self.listen(sound); self.follow(); self.say('split', changes=did, seconds=round(time.time() - t, 1))
         if self.problem: toast('Split screen: ' + state()['message'])
         last = {'layout': p['layout'], 'sources': order[:base], 'pip': p['pip']}
@@ -248,7 +250,7 @@ class Split:
             self.multi = False; return
         want = [main] + [p['apps'][i] for i in rest]; now = multiview()
         same = now.get('mode') == 'sxs' and sorted(a.get('appId') for a in now.get('apps', [])) == sorted(want) and now['apps'] and min(now['apps'], key=lambda a: a.get('order', 9)).get('appId') == main
-        if not same or any(a in pages.IDS for a in want):
+        if not same or self.under != changes.players.under or any(a in pages.IDS for a in want):
             if self.unite(self.until): self.pause(0.5)
             if foreground() != main: launch(main)
             if is_input(p['sources'][first]): self.until(lambda: (lambda v: v and v['window'] == 'MAIN' and v['signal'][0])(video().get(main)), 15)
@@ -260,6 +262,7 @@ class Split:
                 log('  Multi View, try %d: %s' % (attempt + 1, r.get('errorText') or multiview().get('processing')))
                 launch(main); self.pause(1.5)
             else: raise Broken('the TV refused the split: %s' % (r.get('errorText') or 'no reason given'))
+        self.under = changes.players.under
         self.multi = True; self.place()
 
     def unite(self, wait):
@@ -341,16 +344,37 @@ class Split:
         self.ways = {}; self.stale = set(); self.frame = False; self.detail = ''
 
     # -- sound
+    def window(self, i):
+        """The app in whose window LG has the sound of pane i. All inputs side by side are one window for it."""
+        return self.p['apps'][(self.main or 0) if is_input(self.p['sources'][i]) and self.p['ins'] else i]
+
+    def sounding(self):
+        """{app: its number in LG's split}, and the numbers that are heard: several while LG mixes them. LG numbers them as they are drawn, the one in front first."""
+        m = multiview(); return {a.get('appId'): int(n) for n, a in m.get('appList', {}).items()}, sorted(o.get('index') for o in m.get('audioOutList', []))
+
     def listen(self, i):
-        """Hear this pane. LG knows the sound of its two windows; which input the first one's sound comes from is up to us (audio.py)."""
-        p = self.p; s = p['sources'][i]; first = self.main if self.main is not None else 0
+        """Hear this pane, and no other. Which input the sound of LG's main window comes from is up to us (audio.py)."""
         if self.multi:
-            want = 'main' if is_input(s) and p['ins'] or i == first else 'sub'
-            for _ in range(2):
-                if multiview().get('audioOut') in (want, None): break
-                call('com.webos.service.multiviewcontroller/switchAudio'); self.pause(1)
-        self.heard = i
-        if is_input(s): audio.listen(self.receiver(i))
+            for _ in range(5):
+                number, heard = self.sounding(); mine = number.get(self.window(i))
+                if mine is None or heard == [mine]: break
+                if len(heard) > 1: call('com.webos.service.multiviewcontroller/setMixAudio', {'index': mine, 'audioProperty': 'normal'})
+                else: call('com.webos.service.multiviewcontroller/switchAudio')
+                self.pause(1)
+        self.heard = i; self.mixed = False
+        if is_input(self.p['sources'][i]): self.ear = i; audio.listen(self.receiver(i))
+
+    def heed(self):
+        """LG's own toolbar (at a window of its split) can move the sound too, or mix: true when it did."""
+        if not self.multi or self.heard is None: return False
+        number, heard = self.sounding(); mixed = len(heard) > 1; mine = number.get(self.window(self.heard))
+        if not heard or mine is None or (self.mixed if mixed else heard == [mine] and not self.mixed): return False
+        self.mixed = mixed
+        if not mixed:
+            there = [i for i in range(len(self.p['sources'])) if number.get(self.window(i)) == heard[0]]
+            if not there: return False
+            self.heard = self.ear if self.ear in there else there[0]
+        return True
 
     # -- keeping it
     def follow(self):
@@ -363,6 +387,14 @@ class Split:
         there = lambda: on_screen() if self.multi else foreground() in (self.p['apps'][self.main if self.main is not None else 0], '', None)
         if there(): return False
         time.sleep(1 if self.multi else 0.2); return not there()
+
+    def shut(self):
+        """The picture in picture was closed with LG's toolbar, which ends LG's split: the panes behind it stay."""
+        p = self.p; pip = p['pip']
+        if not pip or p['layout'] == '1' or is_input(pip['source']): return False
+        left = [a.get('id') for a in call('com.webos.applicationManager/running').get('running', [])]
+        if not left or p['apps'][-1] in left: return False
+        log('picture in picture closed'); self.start(plan(p['layout'], p['sources'][:-1])); return True
 
     def aside(self):
         """The remote has brought something else to the front. False when that is one of the inputs: then the split is over. Behind Home or an app it waits:
@@ -386,11 +418,12 @@ class Split:
 
     def look(self):
         """One round: true when the split is over."""
-        p = self.p; now = time.time()
+        p = self.p; now = time.time(); changes.players.look()
         if self.behind: return self.wait()
         if self.nudged or now - self.watched > 5:
             self.nudged = False; self.watched = now
-            if self.gone(): return not self.aside()
+            if self.gone(): return not (self.shut() or self.aside())
+            if self.heed(): self.say('split')
         if now - self.alive > 50:                                                                     # in a split nothing else keeps LG's screen saver away
             self.alive = now
             if power() == 'Active': call('com.webos.service.nop/resetAllNopTimer')
@@ -452,7 +485,9 @@ class Split:
             sources, pip = parse(a[1:], conf); layout = a[0] if a else s.get('layout') or conf['layout']
             return self.start(plan(layout, sources, pip or (s.get('pip') if not a or a == ['1'] else None)))
         if cmd == 'swap':
-            old = s.get('sources') or conf['sources']; return self.start(plan(s.get('layout') or conf['layout'], old[1:] + old[:1], s.get('pip')))
+            old = s.get('sources') or conf['sources']; layout = s.get('layout') or conf['layout']; pip = s.get('pip')
+            if layout == '1' and pip: return self.start(plan(layout, [pip['source']], {**pip, 'source': old[0]}))          # the big and the small one
+            return self.start(plan(layout, old[1:] + old[:1], pip))
         if cmd == 'stop': return self.stop()
         if not self.p: raise Failed('there is no split')
         if cmd == 'resume': return self.start(self.p) if self.behind or self.gone() else None

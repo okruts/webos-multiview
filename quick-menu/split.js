@@ -6,16 +6,18 @@
   'use strict';
   var TEXT = {
     names: { split: 'Split screen', splitAgain: 'Last time', splitBig: 'Big pane', splitPane: '{n} of {m}: choose', splitPip: 'Picture in picture', splitNone: 'None', splitSource: 'Shows', splitAlone: 'Show it alone',
-      splitPlace: 'Position', splitSize: 'Size', splitSwap: 'Swap places', splitOther: 'Another layout', splitEnd: 'End split screen', splitAsleep: 'asleep', splitWait: 'One moment…', splitBack: 'Back to split screen', splitBehind: 'waiting', splitHear: 'OK: sound from here' },
-    help: { splitOn: 'Split screen is starting. The computers change their resolution by themselves.', splitOff: 'Going back to full screen.' }
+      splitPlace: 'Position', splitSize: 'Size', splitSwap: 'Swap places', splitOther: 'Another layout', splitEnd: 'End split screen', splitAsleep: 'asleep', splitWait: 'One moment…', splitBack: 'Back to split screen', splitBehind: 'waiting', splitS: 'Small', splitM: 'Medium', splitL: 'Large',
+      splitTl: 'Top left', splitTr: 'Top right', splitBl: 'Bottom left', splitBr: 'Bottom right', splitC: 'In the middle', splitStart: 'Start' },
+    help: { splitOn: 'Split screen is starting. The computers change their resolution by themselves.', splitOff: 'Going back to full screen.', splitMove: 'The arrows move it. OK: start' }
   };
   ['names', 'help'].forEach(function (g) { Object.keys(TEXT[g]).forEach(function (k) { if (!root.TEXTS.en[g][k]) root.TEXTS.en[g][k] = TEXT[g][k]; }); });
-  var PLACES = ['tl', 'tr', 'br', 'bl', 'c'], SIZES = ['s', 'm', 'l'], WHERE = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1], c: [0.5, 0.5] };
-  function sign(place) { var k = WHERE[place]; return '<svg class="split-where" data-at="' + place + '" viewBox="0 0 48 27"><rect x="1" y="1" width="46" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="' + (5 + k[0] * 20) + '" y="' + (5 + k[1] * 7) + '" width="18" height="10" rx="2" fill="currentColor"/></svg>'; }
+  var WHERE = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1], c: [0.5, 0.5] };
+  // How a picture in picture can be: the name of the row, and its values with their names, in the order they are stepped through
+  var PIP = { size: ['splitSize', { s: 'splitS', m: 'splitM', l: 'splitL' }], place: ['splitPlace', { tl: 'splitTl', tr: 'splitTr', bl: 'splitBl', br: 'splitBr', c: 'splitC' }] };
   var SPEAKER = '<svg class="split-heard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9.2a4 4 0 010 5.6M18 6.7a7.5 7.5 0 010 10.6"/></svg>';
 
   root.SplitPage = function (m) {
-    var S = root.MENU_SPLIT, L = m.Labels, now = remembered('splitNow') || {}, flip = false, chosen = 0, row = null, cells = [], rows = [], waiting = false;
+    var S = root.MENU_SPLIT, L = m.Labels, now = remembered('splitNow') || {}, flip = false, chosen = 0, row = null, cells = [], rows = [], waiting = false, wanted = '';
     function remembered(k) { try { return JSON.parse(localStorage[k] || 'null'); } catch (e) { return null; } }
     function keep(k, v) { try { localStorage[k] = JSON.stringify(v); } catch (e) {} }
 
@@ -60,7 +62,25 @@
       var v = m.view(); v.go = go; v.up = back || null; v.note = '';
       return v.box;
     }
-    function add(label, press, right, nudge) { var e = m.option(label, press, right); e.nudge = nudge; rows.push(e); return e; }
+    function add(label, press, right, nudge) { var e = m.option(label, press, right); e.classList.add('split-row'); e.nudge = nudge; rows.push(e); return e; }
+    function stepper(e, value, first, last) { e.lastChild.innerHTML = m.step[0] + value + m.step[1]; e.lastChild.firstChild.classList.toggle('end', !!first); e.lastChild.lastChild.classList.toggle('end', !!last); }
+    function chosenOne(e, is) { e.classList.toggle('on', is); if (is) e.lastChild.insertAdjacentHTML('beforeend', root.ICON.check); return e; }
+    // Size and position of the picture in picture: rows like the menu's own. Left and right step through the values, OK opens the list of all.
+    // now_: how it is. change: it is like this from now on. redraw: the page again, with this row selected
+    function settings(now_, change, redraw) {
+      Object.keys(PIP).forEach(function (kind) {
+        var title = L.name(PIP[kind][0]), names = PIP[kind][1], values = Object.keys(names), e = add(title, open, '', step), line = rows.indexOf(e);
+        function is() { return values.indexOf(now_()[kind]); }
+        function set(v) { var p = Object.assign({}, now_()); p[kind] = v; change(p); }
+        function step(d) { var v = values[is() + d]; if (v) { set(v); e.draw(); } }
+        function open() {
+          page(title, function () { redraw(line); });
+          values.forEach(function (v, i) { chosenOne(add(L.name(names[v]), function () { set(v); redraw(line); }), i === is()); });
+          m.setFocus(rows[is()]);
+        }
+        (e.draw = function () { stepper(e, m.plain(L.name(names[values[is()]])), !is(), is() === values.length - 1); })();
+      });
+    }
     function near(from, dx, dy) {
       var a = from.getBoundingClientRect(), best = null, least = 1e9;
       cells.forEach(function (c) {
@@ -83,13 +103,13 @@
       return rows[i + dy] || last || rows[dy > 0 ? 0 : rows.length - 1];
     }
     function top() { var s = m.view() && m.view().box; if (s && s.y) { s.y = 0; s.style.transform = ''; } }
+    function at(e, p) { [['left', p[0] / 38.4], ['top', p[1] / 21.6], ['width', p[2] / 38.4], ['height', p[3] / 21.6]].forEach(function (s) { e.style[s[0]] = s[1] + '%'; }); }
     // A small screen with its panes: [x, y, width, height] in panel pixels.
     function screen(panes, cls) {
       var box = m.el('split-map' + (cls || ''));
       panes.forEach(function (p) {
         var e = m.el('item split-pane', '<span></span><i></i>');
-        [['left', p[0] / 38.4], ['top', p[1] / 21.6], ['width', p[2] / 38.4], ['height', p[3] / 21.6]].forEach(function (s) { e.style[s[0]] = s[1] + '%'; });
-        box.appendChild(e);
+        at(e, p); box.appendChild(e);
       });
       return box;
     }
@@ -122,7 +142,7 @@
         first.classList.add('split-again'); first.seen = top;
       }
       cells.forEach(function (c) { grid.appendChild(c); }); box.appendChild(grid);
-      var side = add(L.name('splitBig'), function () { flip = !flip; pick('flip'); }, m.plain(L.value('side', flip ? 'right' : 'left')), function () { flip = !flip; pick('flip'); }); side.id_ = 'flip';
+      var side = add(L.name('splitBig'), function () { flip = !flip; pick('flip'); }, '', function (d) { if (flip !== d > 0) { flip = !flip; pick('flip'); } }); side.id_ = 'flip'; stepper(side, m.plain(L.value('side', flip ? 'right' : 'left')), !flip, flip);
       if (last && !on()) { rows.splice(0, 1); cells.unshift(box.firstChild); }                        // above the shapes: found by its place, like they are
       m.setFocus(at ? side : cells.filter(function (c) { return id ? c.id_ === id : c.classList.contains('on'); })[0] || cells[0]);
     }
@@ -140,20 +160,40 @@
       if (i < 0) i = list.map(awake).indexOf(true);
       m.setFocus(rows[Math.max(i, 0)]);
     }
-    function chooseFront(id, sources) {
-      var l = S.layouts[id], was = (on() ? now : remembered('splitLast') || {}).pip, place = was && was.place || 'br', size = was && was.size || 'm';
+    function chooseFront(id, sources, at) {
+      var l = S.layouts[id], was = (on() ? now : remembered('splitLast') || {}).pip, is = on() && now.pip, place = is ? is.place : 'br', size = is ? is.size : 'm';
       var list = all().filter(function (s) { return sources.indexOf(s) < 0 && can(sources, s); });
       if (!list.length) return id === '1' ? pick() : start(id, sources, null);
       page(L.name('splitPip'), function () { choose(id, sources.slice(0, -1)); });
       preview(l, sources, { place: place, size: size }, sources.length);
       if (id !== '1') add(L.name('splitNone'), function () { start(id, sources, null); });
-      list.forEach(function (s) { add(name(s), function () { start(id, sources, { source: s, place: place, size: size }); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); });
-      var i = was ? list.indexOf(was.source) : -1;
+      list.forEach(function (s) { add(name(s), function () { where(l.panes, sources, { source: s, place: place, size: size }, function (p) { start(id, sources, p); }, function () { chooseFront(id, sources, s); }); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); });
+      var i = at ? list.indexOf(at) : was ? list.indexOf(was.source) : -1;
       m.setFocus(rows[i < 0 ? 0 : i + (id === '1' ? 0 : 1)]);
     }
     function front(p) {
       var s = S.pip.sizes[p.size], k = WHERE[p.place];
       return [60 + k[0] * (3840 - s[0] - 120), 60 + k[1] * (2160 - s[1] - 120), s[0], s[1]];
+    }
+    /* ---- 3. how large the picture in picture is, and where: with the rows, or with the arrows in the small screen ---- */
+    function where(panes, sources, pip, done, back, line) {
+      var box = page(L.name('splitPip'), back), v = m.view(), map = screen(panes.concat([front(pip)]), ' split-under'), e = map.lastChild, hint = m.el('split-hint');
+      [].forEach.call(map.children, function (c, i) { if (c !== e) { c.classList.remove('item'); m.text(c.firstChild, name(sources[i])); } });
+      e.classList.add('front'); m.text(e.firstChild, name(pip.source)); e.press = function () { done(pip); };
+      box.appendChild(map); m.text(hint, L.help('splitMove')); box.appendChild(hint);
+      cells = [e]; chosen = 0;
+      function change(p) { pip = p; at(e, front(p)); }
+      settings(function () { return pip; }, change, function (l) { where(panes, sources, pip, done, back, l); });
+      add(L.name('splitStart'), function () { done(pip); });
+      v.go = function (dx, dy) {
+        if (m.focus() !== e) return go(dx, dy);
+        var k = WHERE[pip.place], x = dx ? (dx > 0 ? 1 : 0) : k[0], y = dy ? (dy > 0 ? 1 : 0) : k[1];
+        if (x === k[0] && y === k[1]) return dy > 0 ? rows[0] : true;                                // at that edge already: down leads to the rows
+        if (x === 0.5) x = 1; if (y === 0.5) y = 1;                                                  // out of the middle: into a corner
+        change(Object.assign({}, pip, { place: Object.keys(WHERE).filter(function (p) { return WHERE[p][0] === x && WHERE[p][1] === y; })[0] }));
+        rows.forEach(function (r) { if (r.draw) r.draw(); }); return true;
+      };
+      m.setFocus(line === undefined ? e : rows[line]);
     }
     function preview(l, sources, pip, next) {
       var map = screen(l.panes.concat(pip ? [front(pip)] : []), pip ? ' split-under' : '');
@@ -171,7 +211,7 @@
     }
 
     /* ---- while a split is on: the map ---- */
-    function map(at) {
+    function map(line) {
       var panes = now.panes || [], box = page(L.name('split')), pip = now.pip;
       m.view().stop = watch();
       if ((waiting = now.state !== 'split' || !panes.length)) { add(L.name('splitWait'), m.closeList); add(L.name('splitEnd'), end); m.setFocus(rows[0]); return; }
@@ -186,27 +226,28 @@
         e.seen = function () { chosen = i; top(); about(); };
       });
       add('', other, ''); add('', alone, '');
-      if (pip) {
-        add(L.name('splitPlace'), function () { move(1, 0); }, '', function (d) { move(d, 0); });
-        add(L.name('splitSize'), function () { move(0, 1); }, '', function (d) { move(0, d); });
-      }
+      if (pip) settings(function () { return now.pip; }, put, map);
       add(L.name('splitPip'), another, m.plain(pip ? name(pip.source) : L.name('splitNone')));
       add(L.name('splitSwap'), function () { again(); run(['swap'], 'splitOn'); m.close(); });
       add(L.name('splitOther'), function () { pick(); });
       add(L.name('splitEnd'), end);
-      about(); m.setFocus(at === undefined ? cells[Math.max(0, panes.map(function (p) { return !!p.sound; }).indexOf(true))] : rows[at] || cells[chosen]);
+      var here = wanted ? panes.map(function (p) { return isPage(p.source) ? 'page' : p.source; }).indexOf(wanted) : -1; wanted = '';
+      about(); m.setFocus(here >= 0 ? cells[here] : line === undefined ? cells[Math.max(0, panes.map(function (p) { return !!p.sound; }).indexOf(true))] : rows[line] || cells[chosen]);
     }
     // The rows that depend on the selected pane
     function about() {
-      var p = now.panes[chosen], pip = now.pip; if (!p || !rows.length) return;
+      var p = now.panes[chosen]; if (!p || !rows.length) return;
       [].forEach.call(cells, function (c, i) { c.classList.toggle('chosen', i === chosen); });
       m.text(rows[0].firstChild, L.name('splitSource')); rows[0].lastChild.innerHTML = m.plain(name(p.source));
       m.text(rows[1].firstChild, L.name('splitAlone')); rows[1].lastChild.innerHTML = m.plain(name(p.source));
-      if (pip) { rows[2].lastChild.innerHTML = sign(pip.place); rows[3].lastChild.innerHTML = m.plain(pip.size.toUpperCase()); }
+    }
+    function put(p) {
+      var last = now.panes.length - 1; now.pip = p; now.panes[last].at = front(p); if (cells[last]) at(cells[last], front(p));
+      run(['pip', p.place, p.size]); quiet = Date.now() + 2500;
     }
     function argument(i) { return now.panes[i].pip ? 'pip' : String(i + 1); }
     function hear(i) {
-      if (now.panes[i].sound) return;
+      if (now.panes[i].sound && now.panes.filter(function (p) { return p.sound; }).length === 1) return;   // LG's toolbar can mix two: then only this one
       run(['sound', argument(i)]); now.panes.forEach(function (p, k) { p.sound = k === i; });
       cells.forEach(function (c, k) { var s = c.querySelector('.split-heard'); if (s) c.removeChild(s); if (k === i) c.insertAdjacentHTML('beforeend', SPEAKER); });
       quiet = Date.now() + 2500;
@@ -215,13 +256,6 @@
     function end() { run(['stop'], 'splitOff'); ended(); }
     function ended() { now = Object.assign({}, now, { state: 'full' }); keep('splitNow', now); m.close(); }
     function again() { now = Object.assign({}, now, { state: 'switching' }); keep('splitNow', now); }
-    function move(place, size) {
-      var p = now.pip; if (!p) return;
-      p.place = PLACES[(PLACES.indexOf(p.place) + place + PLACES.length) % PLACES.length]; p.size = SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(p.size) + size))];
-      run(['pip', p.place, p.size]); quiet = Date.now() + 2500;
-      var f = front(p), e = cells[cells.length - 1]; now.panes[now.panes.length - 1].at = f;
-      e.style.left = f[0] / 38.4 + '%'; e.style.top = f[1] / 21.6 + '%'; e.style.width = f[2] / 38.4 + '%'; e.style.height = f[3] / 21.6 + '%'; about();
-    }
     // Another source for the selected pane. One that is in another pane already changes places with it.
     function other() {
       var i = chosen, front_ = !!now.panes[i].pip, had = now.panes[i].source;
@@ -240,14 +274,17 @@
     }
     function list(title, had, change, none) {
       var back = rows.indexOf(m.focus()); page(title, function () { map(back); });
-      if (none) add(L.name('splitNone'), function () { take(change(null)); }).classList.toggle('on', !had);
+      if (none) chosenOne(add(L.name('splitNone'), function () { take(change(null)); }), !had);
       all().forEach(function (s) {
         var c = change(s); if (!c || !can(c.panes, c.pip && c.pip.source)) return;
-        var e = add(name(s), function () { if (s === had) m.back(); else take(c); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); e.classList.toggle('on', s === had);
+        chosenOne(add(name(s), function () { if (s === had) m.back(); else take(c); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))), s === had);
       });
       m.setFocus(rows.filter(function (e) { return e.classList.contains('on'); })[0] || rows[0]);
     }
-    function take(c) { start(now.layout, c.panes, c.pip); }
+    function take(c) {
+      if (!c.pip || now.pip) return start(now.layout, c.panes, c.pip);
+      where(S.layouts[now.layout].panes, c.panes, c.pip, function (p) { start(now.layout, c.panes, p); }, function () { map(); });
+    }
 
     /* ---- what the program says ---- */
     var quiet = 0;   // just changed from here: what is read now may still be the old state
@@ -269,7 +306,11 @@
       // The value next to the row in the quick menu
       show: function () { var l = S.layouts[now.layout]; return m.plain(behind() ? L.name('splitBehind') : on() && l ? l.name.replace(/ \| /g, ' | ') : L.value('', 'off')); },
       // The menu opens. While a split is on, on the map: that is what it is needed for then.
-      opening: function (at) { row = at; if (on()) map(); },
+      // app: LG's toolbar at a window of the split asks for the options of that one, and there is a page in any case.
+      opening: function (at, app) {
+        row = at; wanted = app === undefined ? '' : /^org\.webosmultiview\.page/.test(app) ? 'page' : String(app).replace(/^com\.webos\.app\.(hdmi\d)$/, '$1');
+        if (on()) map(); else if (app !== undefined) pick();
+      },
       read: function (at) {
         row = at;
         return read().then(function (changed) {

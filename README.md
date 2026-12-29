@@ -12,8 +12,8 @@ be installed on the computers.
 
 - **Any mix of sources**: up to four HDMI inputs, plus an app like YouTube or a web page (a dashboard, a camera).
 - **18 layouts**, from two equal halves to one big and three small panes, big side left or right.
-- **Picture in picture** in front of any layout, or of one full screen source: three sizes, five places.
-- **Sound from any pane**: press OK on it.
+- **Picture in picture** in front of any layout, or of one full screen source: three sizes, any corner or the middle, changed at any time.
+- **Sound from any pane**: press OK on it. LG's own toolbar at a window works too: sound, both sounds mixed, close.
 - **Home does not end it**: open an app, press Back, and the split is there again in about 3 seconds.
 - **Controlled from** the [quick menu](#the-menu-on-the-tv) on the TV, [Home Assistant](homeassistant/README.md), or a terminal.
 - **LG's software stays as it is**: no file of LG's is changed, and switching the TV off ends every split without a trace.
@@ -68,16 +68,16 @@ replacement for LG's quick menu that opens with the Settings button. It is a pro
 The other way round works too: run step 2 once more after installing the menu. **Quick Menu can be updated as usual**, from the menu itself or with its app: an update takes the
 page out, and it comes back by itself within a minute.
 
-Two extras, if you want them: the remote's **Input button** opens the inputs and Split screen instead of LG's list, and [Glasshouse](https://github.com/rorygallagher2024/glasshouse)
-Home gets a tile that leads back to a waiting split.
+Three extras, if you want them: the remote's **Input button** opens the inputs and Split screen instead of LG's list, **"..." on LG's toolbar** at a window of a split opens
+Split screen at that window instead of LG's options, and [Glasshouse](https://github.com/rorygallagher2024/glasshouse) Home gets a tile that leads back to a waiting split.
 
-    ./install.sh root@<tv address> extras input glasshouse      # or one of them, or: extras none
+    ./install.sh root@<tv address> extras input toolbar glasshouse      # or some of them, or: extras none
 
 > **Split screen is gone from the menu** after its update to 1.5.0 or newer? You have webos-multiview from before 29 December 2026. `git pull`, run `./install.sh root@<tv address>`,
 > and update Quick Menu if it is older than 1.6.0. More in [quick-menu](quick-menu/README.md#split-screen-is-not-in-the-menu).
 
 **With the remote:** Settings button > *Split screen* > a layout > what each pane shows > a picture in picture, or none. While a split is on, the same button opens a map of
-it: OK on a pane gives it the sound; below are the rows to change what it shows, move the video, swap, or end it.
+it: OK on a pane gives it the sound; below are the rows to change what it shows, change the size and the position of the picture in picture, swap, or end it.
 
 ## In a terminal
 
@@ -101,7 +101,7 @@ project, without any warranty. The program on the TV opens no network port and s
 
 ## Limits
 
-- One moving picture besides the HDMI inputs: an app, or an input as picture in picture. Web pages: two.
+- One moving picture besides the HDMI inputs: an app, or an input as picture in picture. Web pages: two. Tested with YouTube and MEGOGO; other apps should work the same way.
 - The TV's picture settings are those of the largest pane's input, for the whole screen.
 - Fast movement can show a fine horizontal tear in the panes next to the largest one.
 - With four inputs the TV cannot take screenshots. No VRR and no Dolby Vision in a split.

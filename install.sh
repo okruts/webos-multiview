@@ -1,7 +1,7 @@
 #!/bin/sh
 # webos-multiview on a rooted LG TV.
 #   from a computer:  ./install.sh root@<tv address>            install or update (extra ssh options: SSH_OPTS="-i key")
-#                     ./install.sh root@<tv address> extras input glasshouse    also: the Input button opens the split screen, a tile on Glasshouse Home (or: extras none)
+#                     ./install.sh root@<tv address> extras input toolbar glasshouse    also: what these are is in quick-menu/README.md (or: extras none)
 #                     ./install.sh root@<tv address> remove
 #                     ./install.sh root@<tv address> allow "ssh-ed25519 AAAA... name"   this key may control the split, nothing else
 #   on the TV:        sh install.sh [remove | check]
@@ -42,12 +42,11 @@ case "${1:-install}" in
     systemctl stop webos-multiview.service 2>/dev/null || true
     if [ "$HERE" != $ROOT ]; then
       mkdir -p $ROOT; rm -rf $ROOT/tv $ROOT/quick-menu; cp -R "$HERE/tv" "$HERE/quick-menu" "$HERE/install.sh" "$HERE/example-config.json" "$HERE/LICENSE" $ROOT/
-      cp $ROOT/tv/icon.png $ROOT/quick-menu/inputs/
       [ -f $ROOT/config.json ] || cp $ROOT/example-config.json $ROOT/config.json
     fi
     python3 -B $ROOT/tv/split.py layouts >/dev/null || { echo "config.json has a mistake"; exit 1; }
     if [ "$1" = extras ]; then
-      for e in $2; do case $e in input|glasshouse|none) ;; *) echo "not known: $e. There is: input, glasshouse, none"; exit 1 ;; esac; done
+      for e in $2; do case $e in input|toolbar|glasshouse|none) ;; *) echo "not known: $e. There is: input, toolbar, glasshouse, none"; exit 1 ;; esac; done
       echo "$2" | tr ' ' '\n' | grep -v none > $ROOT/extras || true
     fi
     sh $ROOT/quick-menu/menu.sh on || true; sync; echo "installed: python3 $ROOT/tv/split.py start 50 hdmi1 hdmi2" ;;

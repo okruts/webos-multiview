@@ -35,6 +35,17 @@ ok('hub quirk avoided', edid.timing(1920, 2160, 60)['clk'] == 277.24); ok('too f
 ids = [edid.build(stock, w, h)[0][12:16] for w, h in {p[2:] for _, ps in layouts.LAYOUTS.values() for p in ps}]; ok('every size has its own identity', len(set(ids)) == len(ids))
 ok('another identity on request', edid.build(stock, 1200, 720, version=2)[0][12:16] not in ids and edid.build(stock, 1200, 720, version=2)[0][54:126] == edid.build(stock, 1200, 720)[0][54:126])
 ok('the wide pane is the main window', layouts.main_of(layouts.LAYOUTS['25'][1], [0, 1]) == 1 and layouts.main_of(layouts.LAYOUTS['50'][1], [0, 1]) == 0)
+# Players of any app: with a pretend /proc. 7 has the library, 8 loads it later, 9 never does, 10 starts while the split is on
+p = changes.Players(); done, has, procs, clock = [], {'7'}, ['self', '7', '8', '9'], [100.0]; real = changes.os, changes.time
+changes.os = type('os', (), {'listdir': staticmethod(lambda _: list(procs))}); changes.time = type('time', (), {'time': staticmethod(lambda: clock[0])})
+p.one = lambda pid, on: done.append((pid, on)) or 'done' if pid in has else None
+p.look(); ok('no split: players are left alone', done == [], done)
+ok('players that are there', p.all(True) == 'done' and done == [('7', True)], done)
+has.add('8'); clock[0] += 1; p.look(); p.look(); ok('one that loads the library later, once', done[1:] == [('8', True)], done)
+procs.append('10'); has.add('10'); clock[0] += 1; p.look(); ok('and a new one', done[2:] == [('10', True)], done)
+clock[0] += 60; has.add('9'); p.look(); ok('nothing old is looked at for ever', len(done) == 3, done)
+done.clear(); p.all(False); p.look(); ok('and all of them back at the end', {d for d in done} == {(x, False) for x in has}, done); changes.os, changes.time = real
+ok('the instruction keeps its length', len(p.LG) == len(p.OURS) == 6)
 ok('branch, checked with a disassembler', changes.beq(0x65430, 0x65544).hex() == '00f08880', changes.beq(0x65430, 0x65544).hex())
 
 split.STATE = split.LAST = "/nonexistent"; conf = {**split.DEFAULTS}
@@ -82,13 +93,16 @@ with tempfile.TemporaryDirectory() as t:
 class Quiet(split.Split):
     def __init__(self, multi=False):
         self.p = dict(sources=['hdmi1', 'hdmi2', 'youtube'], apps=['com.webos.app.hdmi1', 'com.webos.app.hdmi2', 'youtube'], ins=[0, 1], composed=True, pip=None); self.main = 1; self.heard = 0; self.multi = multi
-        self.behind = False; self.frame = not multi; self.stale = set(); self.said = []; self.reset()
+        self.behind = self.mixed = False; self.ear = 0; self.frame = not multi; self.stale = set(); self.said = []; self.reset()
     def loosen(self): self.frame = False; self.said.append('loosen')
     def say(self, s, **k): self.said.append(s)
     def start(self, p, without=()): self.behind = False; self.said.append('start')
     def until(self, ready, seconds, step=0): return next((r for r in (ready() for _ in range(3)) if r), None)
     def pause(self, seconds): pass
     def receiver(self, i): return i
+
+
+split.multiview = lambda: {}
 
 
 def looks(q, *front, sxs=False):
@@ -111,6 +125,18 @@ q = Quiet(); looks(q, home)
 try: q.do(['sound', '1']); ok('no sound from a pane that is not there', False)
 except split.Failed: ok('no sound from a pane that is not there', q.behind)
 split.time = real_time
+
+# LG's own toolbar: the sound is where it says, and X at the picture in picture leaves the panes behind it
+def lg(order, *heard): split.multiview = lambda: {'appList': {str(n): {'appId': a} for n, a in enumerate(order)}, 'audioOutList': [{'index': n} for n in heard]}
+q = Quiet(True); q.p['pip'] = {'source': 'youtube'}; both = ['youtube', 'com.webos.app.hdmi2']
+lg(both, 1); ok('sound of an input: LG has it in its main window, which is not the first in its list', q.heed() is False and q.heard == 0)
+lg(both, 0); ok('moved to the picture in picture', q.heed() is True and q.heard == 2 and q.heed() is False, q.heard)
+lg(both, 1); ok('and back: the input that was heard before', q.heed() is True and q.heard == 0, q.heard)
+lg(both, 1, 0); ok('mixed', q.heed() is True and q.mixed and q.heard == 0 and q.heed() is False); lg(both, 1); ok('and not any more', q.heed() is True and not q.mixed)
+asked = []; split.call = lambda uri, payload=None, wait=8: asked.append((uri.split('/')[-1], payload)) or (lg(both, 0) if 'switchAudio' in uri else lg(both, 0) if 'setMix' in uri else None) or {}
+q.listen(2); ok('our menu moves it the same way', [a for a, _ in asked] == ['switchAudio'] and q.heard == 2, asked); asked.clear(); lg(both, 1, 0); q.listen(2); ok('and ends the mixing', asked == [('setMixAudio', {'index': 0, 'audioProperty': 'normal'})], asked)
+running = ['com.webos.app.hdmi1', 'com.webos.app.hdmi2']; split.call = lambda uri, payload=None, wait=8: {'running': [{'id': a} for a in running]}; split.plan = lambda *a: a; q.p.update(layout='50', sources=['hdmi1', 'hdmi2', 'youtube']); begun = []; q.start = lambda p, without=(): begun.append(p)
+ok('X at the picture in picture: the two panes again', q.shut() is True and begun == [('50', ['hdmi1', 'hdmi2'])], begun); running.append('youtube'); ok('an input chosen instead: over', q.shut() is False); running.pop(); q.p['layout'] = '1'; ok('nothing was behind it but one', q.shut() is False); split.multiview = lambda: {}
 
 # The scaler chip, made up: LG's words are only replaced where they are the known ones, and close() writes every one of them back
 f = next(iter(compose.FIRMWARE.values())); colour = next(iter(scaler.FIRMWARE.values())); ok('one list of firmware versions', list(compose.FIRMWARE) == list(scaler.FIRMWARE))

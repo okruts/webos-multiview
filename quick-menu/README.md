@@ -7,6 +7,7 @@ quick menu with a faster one. This folder adds a page to it; the menu itself is 
 |---|---|---|
 | the page | the row *Split screen* and its page, also while arranging the menu on the TV or the phone | always |
 | `input` | the remote's **Input button** opens the inputs and *Split screen*, instead of LG's list | an extra |
+| `toolbar` | **"..." on LG's toolbar** at a window of a split, and LG's *Multi View* app, open *Split screen* at that window, instead of LG's options | an extra |
 | `glasshouse` | a tile on Glasshouse Home that leads back to a split waiting behind it, and Back does the same | an extra |
 
 ## Add it
@@ -14,7 +15,7 @@ quick menu with a faster one. This folder adds a page to it; the menu itself is 
 Quick Menu **1.6.0 or newer** has to be on the TV, installed in any way its README describes. Then, from the folder of webos-multiview:
 
     ./install.sh root@<tv address>                              # the page; extras stay as they were
-    ./install.sh root@<tv address> extras input glasshouse      # with extras, or: extras none
+    ./install.sh root@<tv address> extras input toolbar glasshouse      # with extras, or: extras none
 
 Tested with Quick Menu 1.6.0 and 1.6.1, on webOS 26. Before webOS 26 the menu is installed in another place; the page goes there too, but nobody has tried it yet: please report.
 
@@ -40,7 +41,7 @@ is too different, the script leaves the menu alone and says so on the screen, on
 - `app/mine/split.js` on the TV says which layouts there are and where the program is.
 - The page reads `/tmp/webos-multiview/state.json` and starts `split.py`, through Homebrew Channel like the rest of the menu.
 - `banner.sh` corrects a part of the menu that could close one of several inputs side by side.
-- `inputs/` is mounted over LG's list of inputs, like the menu over LG's menu. `glasshouse/add.js` puts the tile into Glasshouse, in marked pieces too.
+- `button.html` is mounted over LG's list of inputs and LG's Multi View options, like the menu over LG's menu, and passes every call on to it. `glasshouse/add.js` puts the tile into Glasshouse, in marked pieces too.
 
 Tests, with a copy of the menu and a browser: `test/run.sh ../../webos-quick-menu` (needs `npm i playwright && npx playwright install chromium`). GitHub runs them every day with the
 newest version of the menu.

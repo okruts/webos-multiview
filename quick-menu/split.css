@@ -18,8 +18,11 @@
 .split-pane.front{background:#26241f;z-index:1}
 .split-under .split-pane:not(.front){justify-content:flex-start;padding-top:10px}   /* the picture in picture would cover the names */
 .split-heard{width:24px;height:24px;margin-top:2px;color:var(--fg)}
+.split-row .value{max-width:170px!important}
+.split-row .value+.icon{margin-left:14px!important}
 .split-again .value{max-width:200px!important;font-size:18px}
-.split-where{width:44px;height:25px}
+/* While the picture in picture is moved */
+.split-hint{margin:-4px 24px 12px;font-size:19px;line-height:26px;text-align:center;color:var(--dim)}
 /* Opened with the Input button: the inputs and Split screen, and no more */
 .picking #quick{height:var(--pick)}
 .picking #main>:not(#inputs):not(.act-split),.picking #inputs>.free{display:none!important}

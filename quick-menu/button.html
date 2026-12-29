@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Split screen</title></head>
+<body>
+<script>
+/* This page is in the place of one of LG's apps (menu.sh) and shows nothing: it passes every call on to the quick menu.
+   - com.webos.app.quickinputpicker, LG's list of inputs, for the Input button: the menu opens with its inputs, or goes on to the next one when they are there.
+   - com.webos.app.multiviewsettings, LG's Multi View options, for "..." on the toolbar at a window of a split: the menu opens its Split screen page at that window.
+   It hides at once: when the TV had thrown it away and has to load it, its window can come up after the menu, and left there, invisible, it would take
+   every press of the remote. */
+(function () {
+  var Bridge = window.PalmServiceBridge || window.WebOSServiceBridge, sys = window.webOSSystem || window.PalmSystem, options = /multiviewsettings/.test(location.pathname), line = null;   // kept: one that is collected does not send
+  function pass(p) {
+    if (!Bridge || (p && p.preload)) return;
+    line = new Bridge(); line.onservicecallback = function () {};
+    line.call('luna://com.webos.applicationManager/launch', JSON.stringify({ id: 'com.webos.app.quicksettings', params: options ? { view: 'split', app: p && p.appId || '' } : { view: 'inputs' } }));
+  }
+  function hide() { if (sys && sys.hide) sys.hide(); }
+  function away() { if (!document.hidden) [0, 300, 1500].forEach(function (ms) { setTimeout(hide, ms); }); }
+  document.addEventListener('visibilitychange', away);
+  document.addEventListener('webOSRelaunch', function (e) { pass(e && e.detail); });
+  var first = {};
+  try { first = JSON.parse(sys.launchParams) || {}; } catch (e) {}
+  pass(first); away();
+})();
+</script>
+</body>
+</html>
