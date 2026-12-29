@@ -10,7 +10,7 @@
 | Part | Where | Needed? | Does |
 |---|---|---|---|
 | `tv/` | on the TV, `/var/lib/webos-multiview` | yes | all of it. One service (11 MB, 0.5 % of a processor core), only while a split is on |
-| `quick-menu/` | on the TV, inside webos-quick-menu | no | a page that calls `split.py` and shows `state.json` |
+| `quick-menu/` | on the TV, inside webos-quick-menu | no | a page that calls `split.py` and shows `state.json`; `menu.sh` puts it into the menu, and back after an update of that |
 | `homeassistant/` | HA app | no | MQTT entities; passes commands over SSH with a key that can run nothing but `split.py` |
 | `tuning/` | - | no | nothing to install. Notes per operating system, a test chart, text sizes for macOS |
 

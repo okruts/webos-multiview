@@ -1,5 +1,5 @@
 /* Glasshouse Home and webos-multiview: while a split screen waits behind Home, Home shows a tile that leads back to it, and Back does the same.
-   lib/home.js asks here (patch.js puts the calls in). Without webos-multiview, or without a split, there is no tile and nothing is different. */
+   lib/home.js asks here (add.js puts the calls in). Without webos-multiview, or without a split, there is no tile and nothing is different. */
 'use strict';
 var fs = require('fs'), net = require('net');
 var DIR = process.env.WEBOS_MULTIVIEW_RUN || '/tmp/webos-multiview', ID = 'split';
@@ -18,7 +18,7 @@ function send(command, cb) {
 }
 
 // The name an input has in the menu, if the owner gave it one there
-function name(p) { var id = p.source.replace(/^hdmi/, 'HDMI_'), own = {}; try { own = require('../tools/inputs.js').saved()[id] || {}; } catch (e) {} return own.name || p.name; }
+function name(p) { var id = p.source.replace(/^hdmi/, 'HDMI_'), own = {}; try { own = require('/var/lib/webos-quick-menu/tools/inputs.js').saved()[id] || {}; } catch (e) {} return own.name || p.name; }
 
 exports.tile = function () {
   var s = waiting(); if (!s) return null;

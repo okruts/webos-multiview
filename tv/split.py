@@ -540,7 +540,7 @@ def main(a):
         a = shlex.split(os.environ.get('SSH_ORIGINAL_COMMAND', '')) or ['status']
         return main(a) if a[0] in COMMANDS + ('status', 'layouts') else print('not allowed') or 1
     if cmd == 'layouts': return print(json.dumps(layouts_()))
-    if cmd == 'menu':                                                        # what the page in the quick menu needs, see quick-menu/1-split-screen
+    if cmd == 'menu':                                                        # what the page in the quick menu needs, see quick-menu/split.js
         c = config(); return print('window.MENU_SPLIT = %s;' % json.dumps({'run': os.path.abspath(__file__), 'state': STATE, 'last': LAST, 'layouts': layouts_(), 'order': list(LAYOUTS), 'sources': c['sources'],
             'many': bool(compose.firmware()), 'pip': {'places': list(PLACES), 'sizes': {k: [w, h] for k, (w, h) in SIZES.items()}}, 'pages': c['pages'], 'apps': {**c['apps'], **{v: k for k, v in apps().items() if k not in c['apps'].values()}}}, ensure_ascii=False))
     if cmd == 'status': return print(json.dumps({**state(), 'on_screen': state().get('state') in ('split', 'switching'), 'inputs': inputs()}))

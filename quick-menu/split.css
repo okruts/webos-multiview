@@ -1,0 +1,26 @@
+/* The Split screen page: see split.js. Every name starts with "split", so nothing of the menu's own is touched. */
+.split-shapes{display:flex;flex-wrap:wrap;padding:4px 2px 6px}
+.split-shape{width:25%;padding:9px 6px 7px;text-align:center;font-size:18px;line-height:24px;color:var(--dim)}
+.split-shape svg{display:block;width:100%;margin-bottom:4px}
+.split-shape rect{fill:var(--track);stroke:var(--line);stroke-width:1.5}
+.split-shape .first{fill:var(--line)}
+.split-shape .pip,.split-shape.on .first,.split-shape.focus .first{fill:var(--dim)}
+.split-shape.on,.split-shape.focus{color:var(--fg)}
+.split-shape.on .first{fill:var(--fg)}
+/* The screen in small, with its panes */
+.split-map{position:relative;margin:4px 24px 16px;padding-top:calc((100% - 48px)*.5625);border-radius:8px;background:#000}
+.split-pane{position:absolute;border:2px solid var(--line);border-radius:8px;background:var(--track);background-clip:padding-box;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;color:var(--dim);font-size:19px;line-height:24px;text-align:center}
+.split-pane span,.split-pane i{max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-style:normal}
+.split-pane i{max-width:98%;font-size:14px;line-height:20px;opacity:.8}
+.split-pane i:empty{display:none}
+.split-pane.chosen{color:var(--fg);border-color:var(--dim)}
+.split-pane.focus,.split-pane.next{color:var(--fg);border-color:var(--fg)}
+.split-pane.front{background:#26241f;z-index:1}
+.split-under .split-pane:not(.front){justify-content:flex-start;padding-top:10px}   /* the picture in picture would cover the names */
+.split-heard{width:24px;height:24px;margin-top:2px;color:var(--fg)}
+.split-again .value{max-width:200px!important;font-size:18px}
+.split-where{width:44px;height:25px}
+/* Opened with the Input button: the inputs and Split screen, and no more */
+.picking #quick{height:var(--pick)}
+.picking #main>:not(#inputs):not(.act-split),.picking #inputs>.free{display:none!important}
+.picking #main>.act-split{flex:none;height:64px;margin-top:20px}

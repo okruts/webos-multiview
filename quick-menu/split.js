@@ -1,5 +1,5 @@
-/* The Split screen page of the quick menu (webos-quick-menu), for webos-multiview on the same TV.
-   mine/split.js, written by its installer, says where the program is and which layouts there are; without it there is no such row.
+/* The Split screen page of the quick menu (webos-quick-menu), for webos-multiview on the same TV. hook.js connects it to the menu.
+   mine/split.js, written by the installer, says where the program is and which layouts there are; without it there is no such row.
    While no split is on: a layout, then what every pane shows, one after the other, then a picture in picture. While one is on: a map of the screen.
    OK on a pane brings the sound to it; the rows below are about the pane that was selected last. */
 (function (root) {
@@ -11,8 +11,8 @@
   };
   ['names', 'help'].forEach(function (g) { Object.keys(TEXT[g]).forEach(function (k) { if (!root.TEXTS.en[g][k]) root.TEXTS.en[g][k] = TEXT[g][k]; }); });
   var PLACES = ['tl', 'tr', 'br', 'bl', 'c'], SIZES = ['s', 'm', 'l'], WHERE = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1], c: [0.5, 0.5] };
-  function sign(place) { var k = WHERE[place]; return '<svg class="where" data-at="' + place + '" viewBox="0 0 48 27"><rect x="1" y="1" width="46" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="' + (5 + k[0] * 20) + '" y="' + (5 + k[1] * 7) + '" width="18" height="10" rx="2" fill="currentColor"/></svg>'; }
-  var SPEAKER = '<svg class="heard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9.2a4 4 0 010 5.6M18 6.7a7.5 7.5 0 010 10.6"/></svg>';
+  function sign(place) { var k = WHERE[place]; return '<svg class="split-where" data-at="' + place + '" viewBox="0 0 48 27"><rect x="1" y="1" width="46" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="' + (5 + k[0] * 20) + '" y="' + (5 + k[1] * 7) + '" width="18" height="10" rx="2" fill="currentColor"/></svg>'; }
+  var SPEAKER = '<svg class="split-heard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9.2a4 4 0 010 5.6M18 6.7a7.5 7.5 0 010 10.6"/></svg>';
 
   root.SplitPage = function (m) {
     var S = root.MENU_SPLIT, L = m.Labels, now = remembered('splitNow') || {}, flip = false, chosen = 0, row = null, cells = [], rows = [], waiting = false;
@@ -34,12 +34,30 @@
     }
     function on() { return now.state === 'split' || now.state === 'switching'; }
     function behind() { return now.state === 'behind'; }   // Home or an app is in front of it
-    function run(args, help) { m.run(args, help && L.help(help)); }
+
+    /* ---- the program on this TV, through Homebrew Channel like the rest of the menu ---- */
+    var Bridge = root.PalmServiceBridge || root.WebOSServiceBridge, lines = [];   // kept until they have answered: one that is collected does not send
+    function asRoot(command) {
+      if (!Bridge) return root.demoCall('org.webosbrew.hbchannel.service/exec', { command: command }).then(function () { return JSON.stringify(root.DEMO.split || {}); });   // on a computer
+      return new Promise(function (ok, no) {
+        var b = new Bridge(), t = setTimeout(end, 5000);
+        function end(m) { clearTimeout(t); lines = lines.filter(function (x) { return x !== b; }); try { m = JSON.parse(m); } catch (e) { return no(e); } if (m.returnValue === false) no(new Error(m.errorText)); else ok(String(m.stdoutString || '')); }
+        lines.push(b); b.onservicecallback = end;
+        b.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: command }));
+      });
+    }
+    function state() { return asRoot("cat '" + S.state + "' 2>/dev/null || cat '" + S.last + "' 2>/dev/null || echo '{}'").then(JSON.parse); }
+    // The menu is on its way out by then, so the program itself says on the screen when something goes wrong
+    function run(args, help) {
+      var said = btoa(unescape(encodeURIComponent(JSON.stringify({ sourceId: 'com.webos.service.settings', message: help ? L.help(help) : undefined }))));
+      var command = [S.run].concat(args).map(function (a) { return "'" + String(a).replace(/'/g, "'\\''") + "'"; }).join(' ');
+      asRoot((help ? 'luna-send -n 1 -w 2000 luna://com.webos.notification/createToast "$(echo ' + said + ' | base64 -d)" </dev/null >/dev/null 2>&1; ' : '') + 'setsid nohup python3 ' + command + ' </dev/null >/dev/null 2>&1 &').catch(function () {});
+    }
 
     /* ---- a page: a picture on top, rows below; the remote moves by what is seen ---- */
     function page(title, back) {
       m.openView(row, title); cells = []; rows = [];
-      var v = m.view(); v.go = go; v.back = back || null; v.note = '';
+      var v = m.view(); v.go = go; v.up = back || null; v.note = '';
       return v.box;
     }
     function add(label, press, right, nudge) { var e = m.option(label, press, right); e.nudge = nudge; rows.push(e); return e; }
@@ -58,18 +76,18 @@
       var f = m.focus(), i = rows.indexOf(f), last = cells[chosen] || cells[0], to;
       if (cells.indexOf(f) >= 0) {
         if ((to = near(f, dx, dy))) return to;
-        if (dx) { if (dx < 0) m.closeList(); return true; }
+        if (dx) { if (dx < 0) m.back(); return true; }
         return rows[dy > 0 ? 0 : rows.length - 1] || true;
       }
-      if (dx) { if (f.nudge) f.nudge(dx); else if (dx < 0) m.closeList(); return true; }
+      if (dx) { if (f.nudge) f.nudge(dx); else if (dx < 0) m.back(); return true; }
       return rows[i + dy] || last || rows[dy > 0 ? 0 : rows.length - 1];
     }
     function top() { var s = m.view() && m.view().box; if (s && s.y) { s.y = 0; s.style.transform = ''; } }
     // A small screen with its panes: [x, y, width, height] in panel pixels.
     function screen(panes, cls) {
-      var box = m.el('map' + (cls || ''));
+      var box = m.el('split-map' + (cls || ''));
       panes.forEach(function (p) {
-        var e = m.el('item box', '<span></span><i></i>');
+        var e = m.el('item split-pane', '<span></span><i></i>');
         [['left', p[0] / 38.4], ['top', p[1] / 21.6], ['width', p[2] / 38.4], ['height', p[3] / 21.6]].forEach(function (s) { e.style[s[0]] = s[1] + '%'; });
         box.appendChild(e);
       });
@@ -78,7 +96,7 @@
 
     /* ---- 1. the layouts ---- */
     function shape(id) {
-      var l = S.layouts[id], e = m.el('item shape'), svg = '<svg viewBox="0 0 96 54">';
+      var l = S.layouts[id], e = m.el('item split-shape'), svg = '<svg viewBox="0 0 96 54">';
       l.panes.forEach(function (p, i) { svg += '<rect class="' + (i ? '' : 'first') + '" x="' + (p[0] / 40 + 2) + '" y="' + (p[1] / 40 + 2) + '" width="' + (p[2] / 40 - 4) + '" height="' + (p[3] / 40 - 4) + '" rx="4"/>'; });
       if (id === '1') svg += '<rect class="pip" x="58" y="31" width="32" height="18" rx="3"/>';
       e.innerHTML = svg + '</svg><span></span>';
@@ -97,11 +115,11 @@
       });
     }
     function pick(at, id) {
-      var last = remembered('splitLast'), box = page(L.name('split'), on() ? function () { map(); } : null), grid = m.el('shapes');
+      var last = remembered('splitLast'), box = page(L.name('split'), on() ? function () { map(); } : null), grid = m.el('split-shapes');
       cells = shown().map(shape); chosen = 0;
       if (last && !on()) {
         var first = add(L.name(behind() ? 'splitBack' : 'splitAgain'), function () { if (!behind()) return start(last.layout, last.sources, last.pip); again(); run(['resume']); m.close(); }, m.plain(last.sources.concat(last.pip ? last.pip.source : []).map(name).join(', ')));
-        first.classList.add('again'); first.seen = top;
+        first.classList.add('split-again'); first.seen = top;
       }
       cells.forEach(function (c) { grid.appendChild(c); }); box.appendChild(grid);
       var side = add(L.name('splitBig'), function () { flip = !flip; pick('flip'); }, m.plain(L.value('side', flip ? 'right' : 'left')), function () { flip = !flip; pick('flip'); }); side.id_ = 'flip';
@@ -138,7 +156,7 @@
       return [60 + k[0] * (3840 - s[0] - 120), 60 + k[1] * (2160 - s[1] - 120), s[0], s[1]];
     }
     function preview(l, sources, pip, next) {
-      var map = screen(l.panes.concat(pip ? [front(pip)] : []), pip ? ' under' : '');
+      var map = screen(l.panes.concat(pip ? [front(pip)] : []), pip ? ' split-under' : '');
       [].forEach.call(map.children, function (e, i) {
         e.classList.remove('item'); e.classList.toggle('next', i === next); e.classList.toggle('front', !!pip && i === l.panes.length);
         m.text(e.firstChild, sources[i] ? name(sources[i]) : '');
@@ -157,7 +175,7 @@
       var panes = now.panes || [], box = page(L.name('split')), pip = now.pip;
       m.view().stop = watch();
       if ((waiting = now.state !== 'split' || !panes.length)) { add(L.name('splitWait'), m.closeList); add(L.name('splitEnd'), end); m.setFocus(rows[0]); return; }
-      var s = screen(panes.map(function (p) { return p.at; }), pip ? ' under' : ''); box.appendChild(s);
+      var s = screen(panes.map(function (p) { return p.at; }), pip ? ' split-under' : ''); box.appendChild(s);
       cells = [].slice.call(s.children); chosen = Math.min(chosen, cells.length - 1);
       cells.forEach(function (e, i) {
         var p = panes[i];
@@ -190,7 +208,7 @@
     function hear(i) {
       if (now.panes[i].sound) return;
       run(['sound', argument(i)]); now.panes.forEach(function (p, k) { p.sound = k === i; });
-      cells.forEach(function (c, k) { var s = c.querySelector('.heard'); if (s) c.removeChild(s); if (k === i) c.insertAdjacentHTML('beforeend', SPEAKER); });
+      cells.forEach(function (c, k) { var s = c.querySelector('.split-heard'); if (s) c.removeChild(s); if (k === i) c.insertAdjacentHTML('beforeend', SPEAKER); });
       quiet = Date.now() + 2500;
     }
     function alone() { run(['full', argument(chosen)], 'splitOff'); ended(); }
@@ -225,7 +243,7 @@
       if (none) add(L.name('splitNone'), function () { take(change(null)); }).classList.toggle('on', !had);
       all().forEach(function (s) {
         var c = change(s); if (!c || !can(c.panes, c.pip && c.pip.source)) return;
-        var e = add(name(s), function () { if (s === had) m.closeList(); else take(c); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); e.classList.toggle('on', s === had);
+        var e = add(name(s), function () { if (s === had) m.back(); else take(c); }, awake(s) ? '' : m.plain(L.name('splitAsleep'))); e.classList.toggle('on', s === had);
       });
       m.setFocus(rows.filter(function (e) { return e.classList.contains('on'); })[0] || rows[0]);
     }
@@ -234,7 +252,7 @@
     /* ---- what the program says ---- */
     var quiet = 0;   // just changed from here: what is read now may still be the old state
     function read() {
-      return m.state().then(function (s) {
+      return state().then(function (s) {
         if (Date.now() < quiet) return false;
         var was = JSON.stringify([now.state, now.panes, now.pip]); now = s || {}; keep('splitNow', now);
         if (now.sources && now.state !== 'switching' && now.state !== 'failed') keep('splitLast', { layout: now.layout, sources: now.sources, pip: now.pip });

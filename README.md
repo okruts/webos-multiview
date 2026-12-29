@@ -16,7 +16,7 @@ be installed on the computers.
 - **Sound from any pane**: press OK on it.
 - **Home does not end it**: open an app, press Back, and the split is there again in about 3 seconds.
 - **Controlled from** the [quick menu](#the-menu-on-the-tv) on the TV, [Home Assistant](homeassistant/README.md), or a terminal.
-- **LG's software stays as it is**: no file of LG's is changed, and switching the TV off undoes everything.
+- **LG's software stays as it is**: no file of LG's is changed, and switching the TV off ends every split without a trace.
 
 | Work left, notes right (69 \| 31) | A video in front (50 \| 50) |
 |---|---|
@@ -52,20 +52,29 @@ On a computer in the same network:
     cd webos-multiview
     ./install.sh root@<tv address>
 
-That is all for a terminal or Home Assistant. For the remote, add the menu below. To remove it: `./install.sh root@<tv address> remove`.
+That is all for a terminal or Home Assistant. For the remote, add the menu below. To update, `git pull` and run the same command again. To remove it:
+`./install.sh root@<tv address> remove`.
 
 ## The menu on the TV
 
 ![Choose a layout, choose what each pane shows, control the split](docs/images/menu.png)
 
 The Split screen page is an addition to **[webos-quick-menu](https://github.com/Luciano-Gert/webos-quick-menu) by [Luciano Gertrudes](https://github.com/Luciano-Gert)**, a fast
-replacement for LG's quick menu that opens with the Settings button. It is a project of its own and well worth having without this one. To add the page to it:
+replacement for LG's quick menu that opens with the Settings button. It is a project of its own and well worth having without this one.
 
-    git clone https://github.com/Luciano-Gert/webos-quick-menu ../webos-quick-menu
-    ./quick-menu/add.sh ../webos-quick-menu
+1. Install **Quick Menu 1.6.0 or newer** on the TV, as [its README](https://github.com/Luciano-Gert/webos-quick-menu#readme) says: with the remote, from Homebrew Channel.
+2. Run `./install.sh root@<tv address>` from above. It finds the menu and adds the page to it.
 
-`add.sh` then shows the command that puts the menu on the TV. Details, and two extras (the remote's Input button, a tile on Glasshouse Home), are in
-[quick-menu](quick-menu/README.md).
+The other way round works too: run step 2 once more after installing the menu. **Quick Menu can be updated as usual**, from the menu itself or with its app: an update takes the
+page out, and it comes back by itself within a minute.
+
+Two extras, if you want them: the remote's **Input button** opens the inputs and Split screen instead of LG's list, and [Glasshouse](https://github.com/rorygallagher2024/glasshouse)
+Home gets a tile that leads back to a waiting split.
+
+    ./install.sh root@<tv address> extras input glasshouse      # or one of them, or: extras none
+
+> **Split screen is gone from the menu** after its update to 1.5.0 or newer? You have webos-multiview from before 29 December 2026. `git pull`, run `./install.sh root@<tv address>`,
+> and update Quick Menu if it is older than 1.6.0. More in [quick-menu](quick-menu/README.md#split-screen-is-not-in-the-menu).
 
 **With the remote:** Settings button > *Split screen* > a layout > what each pane shows > a picture in picture, or none. While a split is on, the same button opens a map of
 it: OK on a pane gives it the sound; below are the rows to change what it shows, move the video, swap, or end it.
@@ -104,7 +113,7 @@ project, without any warranty. The program on the TV opens no network port and s
 | Folder | |
 |---|---|
 | [`tv/`](tv) | the program that runs on the TV. It is all you need |
-| [`quick-menu/`](quick-menu/README.md) | the Split screen page for webos-quick-menu, and two extras |
+| [`quick-menu/`](quick-menu/README.md) | the Split screen page for webos-quick-menu, what keeps it there, and two extras |
 | [`homeassistant/`](homeassistant/README.md) | an app for Home Assistant |
 | [`tuning/`](tuning/README.md) | sharp text and right colours on macOS, Windows, Linux and the TV |
 | [`docs/`](docs/ARCHITECTURE.md) | how it works, how to add a TV, and [what was measured](docs/RESEARCH.md) |

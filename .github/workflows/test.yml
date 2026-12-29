@@ -1,5 +1,9 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule: [{cron: '20 5 * * *'}]   # every day: does the page fit the newest webos-quick-menu?
+  workflow_dispatch:
 permissions: {contents: read}
 jobs:
   test:
@@ -7,8 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 test/test_all.py
-      - run: sh -n install.sh && sh -n quick-menu/add.sh
-      - name: the page still fits webos-quick-menu 1.4.2
+      - run: sh -n install.sh && sh -n quick-menu/menu.sh && sh -n quick-menu/banner.sh
+  quick-menu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: the newest webos-quick-menu
         run: |
-          git clone -q https://github.com/Luciano-Gert/webos-quick-menu /tmp/menu && git -C /tmp/menu checkout -q 5a265ed
-          quick-menu/add.sh /tmp/menu input glasshouse
+          git clone -q https://github.com/Luciano-Gert/webos-quick-menu /tmp/w/menu
+          git -C /tmp/w/menu checkout -q "$(git -C /tmp/w/menu tag --sort=-v:refname | head -n 1)" && cat /tmp/w/menu/VERSION
+      - run: cd /tmp/w && npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: quick-menu/test/run.sh /tmp/w/menu
